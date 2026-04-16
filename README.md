@@ -49,3 +49,31 @@ binary_hash_array, coefficient_before_binarization = wrapper.get_hash(image)
 This function returns a tuple containing: 
 - `binary_hash_array`: A NumPy array containing integer values `0` and `1`.
 - `coefficient_before_binarization`: The coefficients before binarization.
+
+
+
+## Evaluate using adversarial attacks
+
+We provide code to evaluate hash robustness under adversatial attacks in `run_adversarial_attacks.py`
+
+### Example Usage
+
+```bash
+python run_adversarial_attacks.py \
+    --subsets imagenet_val \
+    --method_name nes \
+    --attack_goal collision \
+    --hash_method rdpdq \
+    --output_file nes_rdpdq_evasion_logs.csv
+```
+### Arguments
+
+- `--subsets`: The dataset folder name to evaluate. The dataset folder should be a directory that directly contains image files, with no nested subfolders inside.
+
+- `--method_name`: The adversarial attack method to use. We support `['dccp', 'pgd', 'nes', 'squint']`.
+
+- `--attack_goal`: The attack goal. We support `['evasion', 'collision']`.
+
+- `--hash_method`: The perceptual hash method used during evaluation. We support `['phash', 'corephash', 'pdq', 'corepdq', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
+
+- `--output_file`: The output CSV file used to save attack results.
