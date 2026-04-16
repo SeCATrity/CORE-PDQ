@@ -95,6 +95,8 @@ python run_adversarial_attacks.py \
 
 We provide `rq3_run_transformation_attack.py` to evaluate RQ3 by matching neutral images and transformed NSFW images against a reference hash database. The script applies JPEG compression, brightness adjustment, contrast adjustment, Gaussian noise, Gaussian blur, rotation, and center cropping to the NSFW set, while evaluating the neutral set without transformations.
 
+The dataset used for this RQ3 evaluation is available here: [RQ3 dataset](https://drive.google.com/drive/folders/18XnAbbLDecRS7oU2jQ8XPyCcbJ9XMFy2?usp=sharing).
+
 ### Example Usage
 
 ```bash
