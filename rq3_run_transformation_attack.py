@@ -12,8 +12,8 @@ from attack_utils.transformations import *
 
 
 DCCP_Q_PATH = {
-    "corepdq": "../grid_search_results_v1/PDQ_512_1000_noDC_imagenet/global_best_R.npy",
-    "corephash": "../grid_search_results_v1/pHash_512_1000_noDC_imagenet/global_best_R.npy",
+    "corepdq": "hashes/CORE-PHash/PDQ_redistribution.npy",
+    "corephash": "hashes/CORE-PHash/pHash_redistribution.npy",
     "pdq": None,
     "phash": None,
     "certphash": None,
