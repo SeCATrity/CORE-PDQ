@@ -2,6 +2,19 @@
 
 This repository contains the **CORE-PHash** project.
 
+## Environment setup
+
+We recommend creating a virtual environment and installing the project dependencies from `requirements.txt`.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install --extra-index-url https://download.pytorch.org/whl/cu118 -r requirements.txt
+```
+
+The pinned `torch`, `torchvision`, and `torchaudio` versions in `requirements.txt` target CUDA 11.8. If you are using CPU-only PyTorch or a different CUDA version, update those three packages before installation.
+
 ## Unified hash wrappers 
 
 ### Wrapper for DCT-based perceptual hashes
@@ -54,7 +67,7 @@ This function returns a tuple containing:
 
 ## Evaluate using adversarial attacks
 
-We provide code to evaluate hash robustness under adversatial attacks in `run_adversarial_attacks.py`
+We provide code to evaluate hash robustness under adversarial attacks in `run_adversarial_attacks.py`.
 
 ### Example Usage
 
@@ -74,6 +87,37 @@ python run_adversarial_attacks.py \
 
 - `--attack_goal`: The attack goal. We support `['evasion', 'collision']`.
 
-- `--hash_method`: The perceptual hash method used during evaluation. We support `['phash', 'corephash', 'pdq', 'corepdq', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
+- `--hash_method`: The perceptual hash method used during evaluation. We support `['phash', 'rdphash', 'pdq', 'rdpdq', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
 
 - `--output_file`: The output CSV file used to save attack results.
+
+## Evaluate RQ3: NSFW detection functionality under image transformations
+
+We provide `rq3_run_transformation_attack.py` to evaluate RQ3 by matching neutral images and transformed NSFW images against a reference hash database. The script applies JPEG compression, brightness adjustment, contrast adjustment, Gaussian noise, Gaussian blur, rotation, and center cropping to the NSFW set, while evaluating the neutral set without transformations.
+
+### Example Usage
+
+```bash
+python rq3_run_transformation_attack.py \
+    --hash_type pdq \
+    --reference_dir /path/to/reference_images \
+    --nsfw_dir /path/to/nsfw_images \
+    --neutral_dir /path/to/neutral_images \
+    --output_dir eval_results
+```
+
+### Arguments
+
+- `--hash_type`: The hash method used during evaluation. Supported options are `['pdq', 'phash', 'certphash', 'corepdq', 'corephash', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
+
+- `--reference_dir`: Directory containing the reference image set used to build the hash database.
+
+- `--nsfw_dir`: Directory containing NSFW images to evaluate under image transformations.
+
+- `--neutral_dir`: Directory containing neutral images to evaluate without transformations.
+
+- `--output_dir`: Directory used to save the output CSV file. The script writes `<hash_type>_min_hamming_eval.csv` into this folder.
+
+`reference_dir`, `nsfw_dir`, and `neutral_dir` should each directly contain image files rather than nested subfolders. For `corepdq` and `corephash`, make sure the redistribution matrices referenced in `rq3_run_transformation_attack.py` are available before running the evaluation.
+
+The output CSV records the image path, class label, transformation type, transformation intensity, minimum Hamming distance, and the closest reference image path for each evaluated sample.
