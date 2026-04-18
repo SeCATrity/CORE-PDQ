@@ -92,9 +92,13 @@ class DINOHash(nn.Module):
         prod_mode: bool = True,
         random_hyperplanes: bool = False,
         device: Union[str, torch.device] = "cuda",
-        pca_root: str = "/home/nus/nan/pHash/neuralHashes/hashes",
+        pca_root: str = None,
     ):
         super().__init__()
+
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        if pca_root is None:
+            pca_root = current_dir
 
         self.pca_dims = pca_dims
         self.model = model
@@ -105,8 +109,6 @@ class DINOHash(nn.Module):
 
         hf_repo = _model_name_to_hf_repo(model, version)
 
-        # Use Hugging Face AutoModel instead of torch.hub to avoid Python 3.10-only
-        # syntax in the upstream DINOv2 repo.
         self.dino = AutoModel.from_pretrained(hf_repo).to(self.device)
         self.dino.eval()
 

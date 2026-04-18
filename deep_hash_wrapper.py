@@ -301,7 +301,9 @@ def _embed_hybrid_tensor(tensor_01):
 
         model = HybridHash(config=hybrid_config)
 
-        weights_path = "/home/nus/nan/pHash/neuralHashes/hashes/jx_nest_base-8bc41011.pth"
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        current_dir = os.path.join(current_dir, "hashes")
+        weights_path = os.path.join(current_dir, "jx_nest_base-8bc41011.pth")
         try:
             checkpoint = torch.load(weights_path, map_location=device)
             state_dict = checkpoint["model"] if "model" in checkpoint else checkpoint
