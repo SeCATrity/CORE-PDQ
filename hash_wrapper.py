@@ -5,6 +5,7 @@ import scipy.sparse as sp
 import hashlib
 from typing import Union
 import torch
+import torch.nn.functional as F
 import sys
 from hashes.CertPhash.train_verify.models.resnet import resnet
 from hashes.CertPhash.train_verify.models.resnet_v5 import resnet_v5
@@ -14,10 +15,31 @@ import scipy
 import base64
 from PIL import Image
 
+
+def _resolve_optional_device(device):
+    requested = "auto" if device is None else str(device).strip().lower()
+    if requested in {"", "auto"}:
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    resolved = torch.device(requested)
+    if resolved.type == "cuda" and not torch.cuda.is_available():
+        return torch.device("cpu")
+    return resolved
+
+
+def _torch_midpoint_median(values: torch.Tensor) -> torch.Tensor:
+    flat = values.reshape(-1)
+    sorted_vals, _ = torch.sort(flat)
+    n = sorted_vals.numel()
+    mid = n // 2
+    if n % 2 == 1:
+        return sorted_vals[mid]
+    return (sorted_vals[mid - 1] + sorted_vals[mid]) / 2.0
+
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 # 1. Core Engines (사수님의 직접 만든 클래스 유지)
 class pHash:
-    def __init__(self, img_size=(128,128),redistribute=True,key="This is the key!",drop_DC=True,Q_path=None):
+    def __init__(self, img_size=(128,128),redistribute=True,key="This is the key!",drop_DC=True,Q_path=None, device=None):
         '''
         drop_DC = True: we only redistribute 63 DCT coefficients (excluding DC component)
         drop_DC = False: we distribute all the 64 DCT coefficients
@@ -25,11 +47,22 @@ class pHash:
         self.key, self.Q_path = key, Q_path
         self.WIDTH, self.HEIGHT = img_size
         self.redistribute, self.drop_DC = redistribute, drop_DC
+        self.device = _resolve_optional_device(device)
+        self._weight_tensor_cache = {}
         self.build_grayscale_matrix()
         self.build_lanczos_resize_matrix()
         self.P = (self.G @ self.R).tocsr()
         self.build_dct_matrix()
         self.compute_W()
+
+    def _get_weight_tensor(self, device):
+        cache_key = str(device)
+        cached = self._weight_tensor_cache.get(cache_key)
+        if cached is None:
+            weight_matrix = self.W.toarray() if sp.issparse(self.W) else np.asarray(self.W)
+            cached = torch.as_tensor(weight_matrix, dtype=torch.float64, device=device)
+            self._weight_tensor_cache[cache_key] = cached
+        return cached
     # ----------------------------------------------------------------------------------------------------------  
     def build_grayscale_matrix(self, weights=(0.299, 0.587, 0.114), order="channel_major"):
         H, W = 32, 32
@@ -221,6 +254,17 @@ class pHash:
         '''img: grayscale 32x32 image (array)
            return_DC: whether to make the DC component 0 (facilitate R training excluding DC)
         '''
+        if self.device is not None:
+            img_tensor = torch.as_tensor(img, dtype=torch.float64, device=self.device)
+            vec_img = img_tensor.reshape(-1)
+            norm_vec_img = vec_img / 255.0
+            coefficients = self._get_weight_tensor(self.device) @ norm_vec_img
+            thresh = _torch_midpoint_median(coefficients)
+            return (
+                (coefficients > thresh).to(torch.uint8).cpu().numpy(),
+                coefficients.detach().cpu().numpy(),
+            )
+
         if use_matrix:
             vec_img = img.reshape(-1)
             norm_vec_img = (vec_img / 255.0).astype(np.float64)
@@ -243,18 +287,139 @@ class pHash:
 
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 class PDQ:
-    def __init__(self, img_size=(128,128), redistribute=True, key="This is the key!", drop_DC=True, Q_path=None):
+    def __init__(self, img_size=(128,128), redistribute=True, key="This is the key!", drop_DC=True, Q_path=None, device=None):
         self.PDQ_JAROSZ_WINDOW_SIZE_DIVISOR = 128
         self.PDQ_NUM_JAROSZ_XY_PASSES = 2
         self.key, self.Q_path = key, Q_path
         self.WIDTH, self.HEIGHT = img_size
         self.redistribute, self.drop_DC = redistribute, drop_DC
+        self.device = _resolve_optional_device(device)
+        self._weight_tensor_cache = {}
+        self._box_index_cache = {}
+        self._decimation_index_cache = {}
         self.build_thumbnail_matrix()
         self.build_grayscale_matrix()
         self.build_downsample_matrix()
         self.P = self.D @ self.G @ self.T_thumb
         self.build_dct_matrix()
         self.compute_W()
+
+    def _get_weight_tensor(self, device):
+        cache_key = str(device)
+        cached = self._weight_tensor_cache.get(cache_key)
+        if cached is None:
+            weight_matrix = self.W.toarray() if sp.issparse(self.W) else np.asarray(self.W)
+            cached = torch.as_tensor(weight_matrix, dtype=torch.float64, device=device)
+            self._weight_tensor_cache[cache_key] = cached
+        return cached
+
+    def _get_box_indices_torch(self, length: int, window_size: int, device):
+        cache_key = (int(length), int(window_size), str(device))
+        cached = self._box_index_cache.get(cache_key)
+        if cached is None:
+            indices = torch.arange(length, device=device, dtype=torch.long)
+            half = (int(window_size) + 2) // 2
+            left_radius = int(window_size) - half
+            right_radius = half - 1
+            start = torch.clamp(indices - left_radius, min=0)
+            end = torch.clamp(indices + right_radius, max=length - 1)
+            lengths = (end - start + 1).to(dtype=torch.float32)
+            cached = (start, end, lengths)
+            self._box_index_cache[cache_key] = cached
+        return cached
+
+    def _get_decimation_indices_torch(self, length: int, device):
+        cache_key = (int(length), str(device))
+        cached = self._decimation_index_cache.get(cache_key)
+        if cached is None:
+            positions = torch.arange(64, device=device, dtype=torch.float32) + 0.5
+            cached = torch.clamp((positions * float(length) / 64.0).to(dtype=torch.long), max=length - 1)
+            self._decimation_index_cache[cache_key] = cached
+        return cached
+
+    def _box_filter_rows_torch(self, image: torch.Tensor, window_size: int) -> torch.Tensor:
+        start, end, lengths = self._get_box_indices_torch(image.shape[1], window_size, image.device)
+        prefix = torch.cumsum(image, dim=1)
+        prefix = torch.cat(
+            [torch.zeros((image.shape[0], 1), device=image.device, dtype=image.dtype), prefix],
+            dim=1,
+        )
+        sums = prefix[:, end + 1] - prefix[:, start]
+        return sums / lengths.to(device=image.device, dtype=image.dtype).unsqueeze(0)
+
+    def _box_filter_cols_torch(self, image: torch.Tensor, window_size: int) -> torch.Tensor:
+        start, end, lengths = self._get_box_indices_torch(image.shape[0], window_size, image.device)
+        prefix = torch.cumsum(image, dim=0)
+        prefix = torch.cat(
+            [torch.zeros((1, image.shape[1]), device=image.device, dtype=image.dtype), prefix],
+            dim=0,
+        )
+        sums = prefix[end + 1, :] - prefix[start, :]
+        return sums / lengths.to(device=image.device, dtype=image.dtype).unsqueeze(1)
+
+    def _thumbnail_size_cuda(self, height: int, width: int, max_size=(512, 512)):
+        max_width, max_height = max_size
+        if width <= max_width and height <= max_height:
+            return height, width
+
+        scale = min(max_width / float(width), max_height / float(height))
+        resized_width = max(1, int(round(width * scale)))
+        resized_height = max(1, int(round(height * scale)))
+        return resized_height, resized_width
+
+    def downsample_cuda(self, rgb: np.ndarray | torch.Tensor) -> torch.Tensor:
+        if torch.is_tensor(rgb):
+            image_tensor = rgb.detach()
+        else:
+            image_tensor = torch.as_tensor(np.asarray(rgb))
+
+        if image_tensor.ndim != 3 or image_tensor.shape[-1] != 3:
+            raise ValueError(f"Expected RGB image of shape (H,W,3), got {tuple(image_tensor.shape)}")
+
+        if image_tensor.dtype == torch.uint8:
+            image_tensor = image_tensor.to(device=self.device, dtype=torch.float32) / 255.0
+        else:
+            image_tensor = image_tensor.to(device=self.device, dtype=torch.float32)
+            if image_tensor.numel() > 0 and (float(image_tensor.max()) > 1.0 or float(image_tensor.min()) < 0.0):
+                image_tensor = image_tensor / 255.0
+
+        image_tensor = image_tensor.permute(2, 0, 1).unsqueeze(0)
+        input_height, input_width = image_tensor.shape[-2:]
+        target_height, target_width = self._thumbnail_size_cuda(input_height, input_width)
+
+        if (target_height, target_width) != (input_height, input_width):
+            image_tensor = F.interpolate(
+                image_tensor,
+                size=(target_height, target_width),
+                mode="bicubic",
+                align_corners=False,
+                antialias=True,
+            )
+
+        # Keep the luma conversion and Jarosz passes on the GPU so the timed
+        # PDQ path is not bottlenecked by CPU preprocessing.
+        luma = (
+            0.299 * image_tensor[:, 0, :, :]
+            + 0.587 * image_tensor[:, 1, :, :]
+            + 0.114 * image_tensor[:, 2, :, :]
+        ).squeeze(0)
+
+        work_height, work_width = int(luma.shape[0]), int(luma.shape[1])
+        ws_r = max(1, (work_width + self.PDQ_JAROSZ_WINDOW_SIZE_DIVISOR - 1) // self.PDQ_JAROSZ_WINDOW_SIZE_DIVISOR)
+        ws_c = max(1, (work_height + self.PDQ_JAROSZ_WINDOW_SIZE_DIVISOR - 1) // self.PDQ_JAROSZ_WINDOW_SIZE_DIVISOR)
+
+        filtered = luma
+        for _ in range(self.PDQ_NUM_JAROSZ_XY_PASSES):
+            filtered = self._box_filter_rows_torch(filtered, ws_r)
+            filtered = self._box_filter_cols_torch(filtered, ws_c)
+
+        row_indices = self._get_decimation_indices_torch(work_height, filtered.device)
+        col_indices = self._get_decimation_indices_torch(work_width, filtered.device)
+        return filtered.index_select(0, row_indices).index_select(1, col_indices)
+
+    def hash_image_cuda(self, rgb: np.ndarray | torch.Tensor):
+        luma = self.downsample_cuda(rgb)
+        return self.compute_digest(luma, use_matrix=False)
         
     # ----------------------------------------------------------------------------------------------------------
     def build_thumbnail_matrix(self, max_size=(512,512)):
@@ -672,6 +837,18 @@ class PDQ:
     def compute_digest(self, img, use_matrix=False):
         # [과거 로직 준수] 입력 이미지는 이미 uint8 luma 상태여야 함
         '''img: 64*64 illum image (array)'''
+        if self.device is not None:
+            if torch.is_tensor(img):
+                img_tensor = img.to(device=self.device, dtype=torch.float64)
+            else:
+                img_tensor = torch.as_tensor(img, dtype=torch.float64, device=self.device)
+            norm_vec_img = img_tensor.reshape(-1) / 255.0
+            coeffs = self._get_weight_tensor(self.device) @ norm_vec_img
+            thresh = _torch_midpoint_median(coeffs)
+            return (
+                (coeffs > thresh).to(torch.uint8).cpu().numpy(),
+                coeffs.detach().cpu().numpy(),
+            )
             
         if use_matrix:
             vec_img = img.reshape(-1)
@@ -699,12 +876,12 @@ class PDQ:
 
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 class CertPHash:
-    def __init__(self, hash_type="pdq",model_path="hashes/CertPhash/train_verify/saved_models/pdq_best_ep8.pth"):
+    def __init__(self, hash_type="pdq",model_path="hashes/CertPhash/train_verify/saved_models/pdq_best_ep8.pth", device=None):
         mean = torch.tensor([0.485, 0.456, 0.406])
         std = torch.tensor([0.229, 0.224, 0.225])
         if hash_type == 'pdq':
             self.dim = 28
-            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            self.device = _resolve_optional_device(device) or torch.device("cuda" if torch.cuda.is_available() else "cpu")
             self.model = resnet(in_ch=1, in_dim=self.dim)  # PDQ
             self.model_weights = torch.load(model_path, map_location=self.device)
             self.model.load_state_dict(self.model_weights)
@@ -716,7 +893,7 @@ class CertPHash:
         ])
         else:
             self.dim = 64
-            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            self.device = _resolve_optional_device(device) or torch.device("cuda" if torch.cuda.is_available() else "cpu")
             self.model = resnet_v5(num_classes=144, bn=True, input_dim=self.dim)  # PhotoDNA
             self.model_weights = torch.load(model_path, map_location=self.device)
             self.model.load_state_dict(self.model_weights)
@@ -775,25 +952,27 @@ class CertPHash:
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 # 3. Integrated Hash Evaluator (수정된 인터페이스)
 class UnifiedHashWrapper:
-    def __init__(self, img_size=(128,128), method='pdq', mode='basic', key="This is the key!", Q_path=None):
+    def __init__(self, img_size=(128,128), method='pdq', mode='basic', key="This is the key!", Q_path=None, device=None):
         self.method = method
         redistribute = (mode == 'core')
         drop_DC = (mode == 'core')
         
         if method == 'pdq':
-            self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path)
+            self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
         elif method == 'phash':
-            self.engine = pHash(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path)
+            self.engine = pHash(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
         elif method == 'certphash':
             if Q_path is not None:
-                self.engine = CertPHash(model_path=Q_path)
+                self.engine = CertPHash(model_path=Q_path, device=device)
             else:
-                self.engine = CertPHash()
+                self.engine = CertPHash(device=device)
         else:
             raise ValueError(f"Unknown method: {method}")
 
     def get_hash(self, image: np.ndarray) -> np.ndarray:
         # 1. 과거 코드의 Explicit Preprocessing 재현
+        if isinstance(self.engine, PDQ) and self.engine.device is not None and self.engine.device.type == "cuda":
+            return self.engine.hash_image_cuda(image)
         luma = self.engine.downsample(image, use_matrix = False)
         return self.engine.compute_digest(luma, use_matrix = False)
     

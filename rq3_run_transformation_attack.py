@@ -81,11 +81,13 @@ def build_hash_function(hash_type):
                 method=method,
                 mode=mode,
                 Q_path=DCCP_Q_PATH[hash_type_lower],
+                device="cpu"
             )
         else:
             wrapper = UnifiedHashWrapper(
                 method=hash_type_lower,
                 Q_path=DCCP_Q_PATH[hash_type_lower],
+                device="cpu"
             )
 
         def get_digest(pil_img):

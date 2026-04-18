@@ -73,10 +73,57 @@ def get_compute_device(device: str | None = None):
         else str(os.getenv("ROBUSTDEEPHASH_DEVICE", "auto")).strip().lower()
     )
     if requested in {"", "auto"}:
-        return torch.device("cuda:1" if torch.cuda.is_available() else "cpu")
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if requested.startswith("cuda") and not torch.cuda.is_available():
         return torch.device("cpu")
     return torch.device(requested)
+
+
+def _as_batched_rgb_tensor(image, device) -> torch.Tensor:
+    """Convert a single RGB image to a float tensor batch in [0, 1]."""
+    if isinstance(image, torch.Tensor):
+        tensor = image.detach()
+    else:
+        tensor = torch.as_tensor(np.asarray(image))
+
+    if tensor.ndim == 3:
+        if tensor.shape[-1] == 3:
+            tensor = tensor.permute(2, 0, 1)
+        elif tensor.shape[0] != 3:
+            raise ValueError(f"Expected RGB image with 3 channels, got shape {tuple(tensor.shape)}.")
+        tensor = tensor.unsqueeze(0)
+    elif tensor.ndim == 4:
+        if tensor.shape[-1] == 3:
+            tensor = tensor.permute(0, 3, 1, 2)
+        elif tensor.shape[1] != 3:
+            raise ValueError(f"Expected batched RGB tensor with 3 channels, got shape {tuple(tensor.shape)}.")
+    else:
+        raise ValueError(f"Expected image tensor/array with 3 or 4 dimensions, got shape {tuple(tensor.shape)}.")
+
+    if tensor.shape[0] != 1:
+        raise ValueError("compute_hash_* helpers expect a single image at a time.")
+
+    tensor = tensor.to(device=device, dtype=torch.float32)
+    if tensor.numel() > 0 and (float(tensor.max()) > 1.0 or float(tensor.min()) < 0.0):
+        tensor = tensor / 255.0
+    return torch.clamp(tensor, 0.0, 1.0)
+
+
+def _as_resized_rgb_array(image_array, size=DEFAULT_LOAD_IMAGE_SIZE) -> np.ndarray:
+    array = np.asarray(image_array)
+    if array.ndim != 3 or array.shape[-1] != 3:
+        raise ValueError(f"Expected RGB array with shape [H, W, 3], got {tuple(array.shape)}.")
+
+    if np.issubdtype(array.dtype, np.floating):
+        scale = 255.0 if array.size > 0 and float(np.max(array)) <= 1.0 else 1.0
+        array = np.clip(array * scale, 0.0, 255.0).round().astype(np.uint8)
+    else:
+        array = np.clip(array, 0, 255).astype(np.uint8)
+
+    image = Image.fromarray(array, mode="RGB")
+    if size is not None:
+        image = image.resize(size, _bilinear_resample())
+    return np.asarray(image)
 
 
 def _ensure_model_on_device(model, device):
@@ -419,33 +466,31 @@ def _embedding_to_hash_binary(embedding: np.ndarray, projection: np.ndarray) -> 
     return bits
 
 
-def compute_hash(
-    image_path: str,
+def compute_hash_from_tensor(
+    image_tensor: torch.Tensor,
     hash_type: str = NEURALHASH_KEY,
+    device: str | torch.device | None = None,
 ):
-    """Compute a deterministic 256-bit hash and return (hash_hex, embedding)."""
-    import torch
-
+    """Compute a deterministic 256-bit hash from a preloaded tensor image."""
     key = _validate_hash_type(hash_type)
-    device = get_compute_device("auto")
-    image_array = load_rgb_array(image_path, normalize=True)
-    tensor = torch.from_numpy(image_array).permute(2, 0, 1).unsqueeze(0).to(device)
+    resolved_device = get_compute_device(device)
+    tensor = _as_batched_rgb_tensor(image_tensor, resolved_device)
 
     with torch.inference_mode():
         if key == NEURALHASH_KEY:
             model, _transform, _neural_projection, _kala_projection = _get_resnet_components()
-            model = _ensure_model_on_device(model, device)
+            model = _ensure_model_on_device(model, resolved_device)
             embedding_tensor = _embed_neuralhash_tensor(tensor, model)
         elif key == KALAHASH_KEY:
             model, _transform, _neural_projection, _kala_projection = _get_resnet_components()
-            model = _ensure_model_on_device(model, device)
+            model = _ensure_model_on_device(model, resolved_device)
             embedding_tensor = _embed_kalahash_tensor(tensor, model)
         elif key == DINOHASH_KEY:
             embedding_tensor = _embed_dinohash_tensor(tensor)
         elif key == HYBRIDHASH_KEY:
             embedding_tensor = _embed_hybrid_tensor(tensor)
         else:
-            raise NotImplementedError(f"compute_hash is not implemented for '{hash_type}'.")
+            raise NotImplementedError(f"compute_hash_from_tensor is not implemented for '{hash_type}'.")
 
         projection = _projection_for_hash(key)
 
@@ -453,24 +498,47 @@ def compute_hash(
     return _embedding_to_hash_binary(embedding, projection), embedding
 
 
-def compute_neuralhash(image_path: str):
+def compute_hash_from_array(
+    image_array: np.ndarray,
+    hash_type: str = NEURALHASH_KEY,
+    device: str | torch.device | None = None,
+    size: tuple[int, int] | None = DEFAULT_LOAD_IMAGE_SIZE,
+):
+    """Compute a deterministic 256-bit hash from a preloaded RGB array."""
+    resolved_device = get_compute_device(device)
+    resized_array = _as_resized_rgb_array(image_array, size=size)
+    tensor = _as_batched_rgb_tensor(resized_array, resolved_device)
+    return compute_hash_from_tensor(tensor, hash_type=hash_type, device=resolved_device)
+
+
+def compute_hash(
+    image_path: str,
+    hash_type: str = NEURALHASH_KEY,
+    device: str | torch.device | None = None,
+):
+    """Compute a deterministic 256-bit hash and return (hash_hex, embedding)."""
+    image_array = load_rgb_array(image_path, normalize=False)
+    return compute_hash_from_array(image_array=image_array, hash_type=hash_type, device=device, size=None)
+
+
+def compute_neuralhash(image_path: str, device: str | torch.device | None = None):
     """Backward-compatible neuralhash helper."""
-    return compute_hash(image_path=image_path, hash_type=NEURALHASH_KEY)
+    return compute_hash(image_path=image_path, hash_type=NEURALHASH_KEY, device=device)
 
 
-def compute_kalahash(image_path: str):
+def compute_kalahash(image_path: str, device: str | torch.device | None = None):
     """KALAHash helper."""
-    return compute_hash(image_path=image_path, hash_type=KALAHASH_KEY)
+    return compute_hash(image_path=image_path, hash_type=KALAHASH_KEY, device=device)
 
 
-def compute_dinohash(image_path: str):
+def compute_dinohash(image_path: str, device: str | torch.device | None = None):
     """DINOHash helper."""
-    return compute_hash(image_path=image_path, hash_type=DINOHASH_KEY)
+    return compute_hash(image_path=image_path, hash_type=DINOHASH_KEY, device=device)
 
 
-def compute_hybridhash(image_path: str):
+def compute_hybridhash(image_path: str, device: str | torch.device | None = None):
     """HybridHash helper."""
-    return compute_hash(image_path=image_path, hash_type=HYBRIDHASH_KEY)
+    return compute_hash(image_path=image_path, hash_type=HYBRIDHASH_KEY, device=device)
 
 
 def _as_embedding(value) -> np.ndarray:

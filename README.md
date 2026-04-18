@@ -38,13 +38,15 @@ wrapper = UnifiedHashWrapper(
     method='hash method',
     mode='use basic or CORE augmented hash',
     key="key used to sample random redistribution",
-    Q_path="path/to/saved/redistribution"
+    Q_path="path/to/saved/redistribution",
+    device="cpu"  # optional: set to "cuda" to run the digest stage on GPU when available
 )
 
 # Load CertPHash
 wrapper = UnifiedHashWrapper(
     method='certphash',
-    Q_path="path/to/saved/model"
+    Q_path="path/to/saved/model",
+    device="cpu"  # optional
 )
 
 binary_hash_array, coefficient_before_binarization = wrapper.get_hash(image)
@@ -60,10 +62,35 @@ binary_hash_array, coefficient_before_binarization = wrapper.get_hash(image)
 
 - `Q_path`: The path to a redistribution transformation matrix or the pretrained CertPHash model, if applicable.
 
+- `device`: Optional runtime device. If omitted, the wrappers now prefer `cuda` when CUDA is available, otherwise `cpu`. Set this explicitly only when you want to override that default.
+
 #### Output Format
 This function returns a tuple containing: 
 - `binary_hash_array`: A NumPy array containing integer values `0` and `1`.
 - `coefficient_before_binarization`: The coefficients before binarization.
+
+## Measure hash runtime and memory efficiency
+
+We provide `measure_hash_efficiency.py` for command-line benchmarking. The script appends results to a text file. It excludes dataset file loading from the timed section. For `pdq`, `phash`, `corepdq`, `corephash`, and `certphash`, it measures the full classical hash pipeline from preloaded RGB arrays, including low-resolution preprocessing and digest computation. For deep hashes, it measures the hash computation from preloaded RGB arrays. By default, it benchmarks both `cpu` and `cuda` when CUDA is available. If the dataset contains more than 100 images, the script benchmarks a deterministic 100-image subset.
+
+### Example Usage
+
+```bash
+python measure_hash_efficiency.py \
+    --hash_type dinohash \
+    --dataset_dir /path/to/images \
+    --output_file hash_efficiency_results.txt
+```
+
+### Arguments
+
+- `--hash_type`: Hash method to benchmark. Supported options are `['pdq', 'phash', 'certphash', 'corepdq', 'corephash', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
+
+- `--dataset_dir`: Directory containing benchmark images. Nested subdirectories are supported.
+
+- `--output_file`: Text log file to append benchmark results to. Default is `hash_efficiency_results.txt`.
+
+- `--devices`: Optional device list such as `--devices cpu cuda`. If omitted, the script uses `cpu` and adds `cuda` automatically when available.
 
 
 
