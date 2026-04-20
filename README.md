@@ -76,7 +76,7 @@ We provide `measure_hash_efficiency.py` for command-line benchmarking. The scrip
 ### Example Usage
 
 ```bash
-python measure_hash_efficiency.py \
+python rq4_measure_hash_efficiency.py \
     --hash_type dinohash \
     --dataset_dir /path/to/images \
     --output_file hash_efficiency_results.txt
@@ -101,13 +101,13 @@ By default, the output file is saved under `results/<hash_type>_bit_entropy.txt`
 ### Example Usage
 
 ```bash
-python measure_hash_bit_entropy.py \
+python rq4_measure_hash_bit_entropy.py \
     --hash_type phash \
     --dataset_dir /path/to/images
 ```
 
 ```bash
-python measure_hash_bit_entropy.py \
+python rq4_measure_hash_bit_entropy.py \
     --hash_type corephash \
     --dataset_dir /path/to/images \
     --output_file my_corephash_entropy.txt
