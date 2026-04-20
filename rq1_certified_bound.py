@@ -169,6 +169,10 @@ def collision_bound_from_coefficients(src_digest, tar_digest, src_coefficients, 
     return float(src_margins_to_flip[num_bits_to_flip - 1] / (2 * p_norm))
 
 
+def report_bound(scheme_name: str, bound: float) -> float:
+    return float(bound)
+
+
 def write_evasion_bounds(writer, image_names, outputs, schemes):
     writer.writerow(["Image"] + SCHEME_ORDER)
 
@@ -185,7 +189,7 @@ def write_evasion_bounds(writer, image_names, outputs, schemes):
                 threshold=DEFAULT_THRESHOLDS[scheme_name],
                 p_norm=p_norm,
             )
-            row.append(bound)
+            row.append(report_bound(scheme_name, bound))
 
         writer.writerow(row)
         print("Saved:", img_name)
@@ -215,21 +219,27 @@ def write_collision_bounds(writer, image_names, outputs, schemes):
                 threshold = DEFAULT_THRESHOLDS[scheme_name]
 
                 row_forward.append(
-                    collision_bound_from_coefficients(
+                    report_bound(
+                        scheme_name,
+                        collision_bound_from_coefficients(
                         src_digest=src_digest,
                         tar_digest=tar_digest,
                         src_coefficients=src_coefficients,
                         threshold=threshold,
                         p_norm=p_norm,
+                        ),
                     )
                 )
                 row_backward.append(
-                    collision_bound_from_coefficients(
+                    report_bound(
+                        scheme_name,
+                        collision_bound_from_coefficients(
                         src_digest=tar_digest,
                         tar_digest=src_digest,
                         src_coefficients=tar_coefficients,
                         threshold=threshold,
                         p_norm=p_norm,
+                        ),
                     )
                 )
 

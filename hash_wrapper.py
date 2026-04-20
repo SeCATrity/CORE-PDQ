@@ -793,24 +793,24 @@ class PDQ:
         self.W = A_full
 
     # ----------------------------------------------------------------------------------------------------------
-    def _scale_pdq_luma_numpy(self, img: np.ndarray) -> np.ndarray:
+    def _normalize_pdq_luma_numpy(self, img: np.ndarray) -> np.ndarray:
         luma = np.asarray(img, dtype=np.float64)
         if luma.size == 0:
             return luma
         if luma.max() <= 1.0 + 1e-6 and luma.min() >= -1e-6:
-            return luma * 255.0
-        return luma
+            return luma
+        return luma / 255.0
 
     # ----------------------------------------------------------------------------------------------------------
-    def _scale_pdq_luma_torch(self, img: torch.Tensor) -> torch.Tensor:
+    def _normalize_pdq_luma_torch(self, img: torch.Tensor) -> torch.Tensor:
         luma = img.to(dtype=torch.float64)
         if luma.numel() == 0:
             return luma
         max_val = float(luma.max())
         min_val = float(luma.min())
         if max_val <= 1.0 + 1e-6 and min_val >= -1e-6:
-            return luma * 255.0
-        return luma
+            return luma
+        return luma / 255.0
 
     # ----------------------------------------------------------------------------------------------------------
     def sample_Q(self, dimension=256, key=None, Q_path=None):
@@ -868,7 +868,9 @@ class PDQ:
                 img_tensor = img.to(device=self.device, dtype=torch.float64)
             else:
                 img_tensor = torch.as_tensor(img, dtype=torch.float64, device=self.device)
-            luma_tensor = self._scale_pdq_luma_torch(img_tensor)
+            # Keep PDQ coefficients in normalized image scale rather than
+            # scaling the luma back to 0..255 before the DCT.
+            luma_tensor = self._normalize_pdq_luma_torch(img_tensor)
             coeffs = self._get_weight_tensor(self.device) @ luma_tensor.reshape(-1)
             thresh = _torch_midpoint_median(coeffs)
             return (
@@ -877,11 +879,11 @@ class PDQ:
             )
             
         if use_matrix:
-            luma = self._scale_pdq_luma_numpy(img)
+            luma = self._normalize_pdq_luma_numpy(img)
             coeffs = self.W @ luma.reshape(-1)
             thresh = np.median(coeffs)
         else:
-            luma = self._scale_pdq_luma_numpy(img)
+            luma = self._normalize_pdq_luma_numpy(img)
             X = scipy.fftpack.dct(
                                   scipy.fftpack.dct(luma, axis=0, norm="ortho"),
                                   axis=1,
