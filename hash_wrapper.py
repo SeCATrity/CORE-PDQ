@@ -784,9 +784,33 @@ class PDQ:
         j, i = np.arange(k), np.arange(k)
         M = np.cos((np.pi / k) * (j[None, :] + 0.5) * i[:, None]).astype(np.float64)
         M[0, :] *= 1.0 / np.sqrt(k); M[1:, :] *= np.sqrt(2.0 / k)
-        Mv, Mu = M[:c, :], M[:c, :]
+
+        # The reference PDQ implementation hashes the AC-only (1..16, 1..16)
+        # DCT block and exposes it in reverse order along both frequency axes.
+        ac_slice = slice(c, 0, -1)
+        Mv, Mu = M[ac_slice, :], M[ac_slice, :]
         A_full = sp.csr_matrix(np.kron(Mu, Mv))
         self.W = A_full
+
+    # ----------------------------------------------------------------------------------------------------------
+    def _scale_pdq_luma_numpy(self, img: np.ndarray) -> np.ndarray:
+        luma = np.asarray(img, dtype=np.float64)
+        if luma.size == 0:
+            return luma
+        if luma.max() <= 1.0 + 1e-6 and luma.min() >= -1e-6:
+            return luma * 255.0
+        return luma
+
+    # ----------------------------------------------------------------------------------------------------------
+    def _scale_pdq_luma_torch(self, img: torch.Tensor) -> torch.Tensor:
+        luma = img.to(dtype=torch.float64)
+        if luma.numel() == 0:
+            return luma
+        max_val = float(luma.max())
+        min_val = float(luma.min())
+        if max_val <= 1.0 + 1e-6 and min_val >= -1e-6:
+            return luma * 255.0
+        return luma
 
     # ----------------------------------------------------------------------------------------------------------
     def sample_Q(self, dimension=256, key=None, Q_path=None):
@@ -805,7 +829,9 @@ class PDQ:
             rng = np.random.default_rng(np.random.SeedSequence(seed_u32.tolist()))
 
             if self.drop_DC:
-                # Only mix the non-DC subspace (dimension-1)
+                # Reference PDQ already excludes the true DC term. Keep the
+                # first retained low-frequency component fixed to preserve the
+                # existing API/behavior of the redistribution option.
                 d = dimension - 1
                 Z = rng.standard_normal((d, d), dtype=np.float64)
                 Q, R = np.linalg.qr(Z)
@@ -814,7 +840,7 @@ class PDQ:
                 s[s == 0] = 1.0
                 Q = Q * s  # make QR deterministic up to sign
 
-                # Build block-diagonal Q_full that keeps DC fixed
+                # Build block-diagonal Q_full that keeps the first coefficient fixed
                 Q_full = np.eye(dimension, dtype=np.float64)
                 Q_full[1:, 1:] = Q
                 self.Q = Q_full
@@ -842,8 +868,8 @@ class PDQ:
                 img_tensor = img.to(device=self.device, dtype=torch.float64)
             else:
                 img_tensor = torch.as_tensor(img, dtype=torch.float64, device=self.device)
-            norm_vec_img = img_tensor.reshape(-1) / 255.0
-            coeffs = self._get_weight_tensor(self.device) @ norm_vec_img
+            luma_tensor = self._scale_pdq_luma_torch(img_tensor)
+            coeffs = self._get_weight_tensor(self.device) @ luma_tensor.reshape(-1)
             thresh = _torch_midpoint_median(coeffs)
             return (
                 (coeffs > thresh).to(torch.uint8).cpu().numpy(),
@@ -851,22 +877,17 @@ class PDQ:
             )
             
         if use_matrix:
-            vec_img = img.reshape(-1)
-            vec_img = vec_img.astype(np.float64)
-            # if vec_img.max() > 1.01:
-            #     norm_vec_img = vec_img / 255.0
-            # else:
-            #     norm_vec_img = vec_img
-            norm_vec_img = vec_img/255
-            coeffs = self.W @ norm_vec_img
+            luma = self._scale_pdq_luma_numpy(img)
+            coeffs = self.W @ luma.reshape(-1)
             thresh = np.median(coeffs)
         else:
+            luma = self._scale_pdq_luma_numpy(img)
             X = scipy.fftpack.dct(
-                                  scipy.fftpack.dct(img, axis=0, norm="ortho"),
+                                  scipy.fftpack.dct(luma, axis=0, norm="ortho"),
                                   axis=1,
                                   norm="ortho"
                                   )
-            coeffs = X[:16,:16].flatten()
+            coeffs = X[1:17, 1:17][::-1, ::-1].reshape(-1)
             thresh = np.median(coeffs)
             if self.redistribute:
                 coeffs = self.Q @ coeffs
@@ -947,6 +968,9 @@ class CertPHash:
             y = model(tensor_img.float())
             y = self.conversion(y)
         return y, None
+    
+def hamming_distance(h1: np.ndarray, h2: np.ndarray) -> int:
+    return int(np.count_nonzero(np.asarray(h1) != np.asarray(h2)))
 
 
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -955,11 +979,13 @@ class UnifiedHashWrapper:
     def __init__(self, img_size=(128,128), method='pdq', mode='basic', key="This is the key!", Q_path=None, device=None):
         self.method = method
         redistribute = (mode == 'core')
-        drop_DC = (mode == 'core')
+        
+        print(f"Running {method}, redistribution = {redistribute}")
         
         if method == 'pdq':
-            self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
+            self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=False, Q_path=None, device=device)
         elif method == 'phash':
+            drop_DC = (mode == 'core')
             self.engine = pHash(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
         elif method == 'certphash':
             if Q_path is not None:

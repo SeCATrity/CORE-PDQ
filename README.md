@@ -92,6 +92,79 @@ python measure_hash_efficiency.py \
 
 - `--devices`: Optional device list such as `--devices cpu cuda`. If omitted, the script uses `cpu` and adds `cuda` automatically when available.
 
+## Measure averaged per-bit entropy
+
+We provide `measure_hash_bit_entropy.py` to measure the entropy of each bit position over a dataset of images. The script loads every image recursively, computes the binary digest for the selected classical hash, estimates the Bernoulli entropy at each bit position, and writes the per-bit entropies as a single comma-separated row into a `.txt` file.
+
+By default, the output file is saved under `results/<hash_type>_bit_entropy.txt`. If the `results/` folder does not exist, the script creates it automatically.
+
+### Example Usage
+
+```bash
+python measure_hash_bit_entropy.py \
+    --hash_type phash \
+    --dataset_dir /path/to/images
+```
+
+```bash
+python measure_hash_bit_entropy.py \
+    --hash_type corephash \
+    --dataset_dir /path/to/images \
+    --output_file my_corephash_entropy.txt
+```
+
+### Arguments
+
+- `--hash_type`: Classical hash method to evaluate. Supported options are `['pdq', 'phash', 'certphash', 'corepdq', 'corephash']`.
+
+- `--dataset_dir`: Directory containing images. Nested subdirectories are supported.
+
+- `--output_file`: Optional output filename or path. If you pass only a filename, it is written under `results/`. If omitted, the default is `results/<hash_type>_bit_entropy.txt`.
+
+- `--device`: Optional runtime device passed to the classical hash wrapper.
+
+## Optimize the redistribution matrix `R`
+
+We provide `train_R_grid_search.py` to optimize the redistribution matrix `R` for a selected classical hash using grid search on the training objective. The script loads hash coefficients from a training set and a validation set, searches over learning-rate and surrogate-temperature hyperparameters, and saves the best matrix according to validation performance.
+
+The script now takes both the config file path and the hash type from the command line.
+
+### Example Usage
+
+```bash
+python train_R_grid_search.py \
+    --config /path/to/config.json \
+    --hash_type phash
+```
+
+```bash
+python train_R_grid_search.py \
+    --config /path/to/config.json \
+    --hash_type pdq
+```
+
+### Expected Config Structure
+
+`train_R_grid_search.py` expects the config JSON to include:
+
+- a hash-specific section such as `phash` or `pdq` with `redistribute`, `key`, `drop_DC`, and `topk_smallest_k`
+
+- a `data` section with `train_data_dir`, `train_max_images`, `test_data_dir`, and `test_max_images`
+
+- a `train` section with `device`, `init`, `verbose_every`, and `save_best_path`
+
+- a `train_params_by_img_size` section containing a `512x512` entry with at least `steps`
+
+### Outputs
+
+The script saves:
+
+- per-run best matrices under `grid_search_results_v1/best_R_run_<run_id>.npy`
+
+- the global best matrix under `grid_search_results_v1/global_best_R.npy`
+
+- the grid-search summary under `grid_search_results_v1/grid_search_summary.json`
+
 
 
 ## Evaluate using adversarial attacks
