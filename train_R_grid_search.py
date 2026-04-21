@@ -5,7 +5,7 @@ import json
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import product
-from typing import Tuple
+from typing import Optional, Tuple
 
 import torch
 from torch import Tensor
@@ -50,6 +50,69 @@ def extract_free_block(R: Tensor) -> Tensor:
     Extract the trainable bottom-right block from a full matrix.
     """
     return R[1:, 1:].clone()
+
+
+def sample_random_orthonormal_matrix(
+    m: int,
+    *,
+    device: str,
+    dtype: torch.dtype,
+    seed: int,
+    freeze_first_coord: bool = False,
+) -> Tensor:
+    """
+    Sample one random orthonormal matrix using a dedicated generator so the
+    same start matrix can be reused across runs.
+    """
+    generator = torch.Generator(device="cpu")
+    generator.manual_seed(int(seed))
+
+    if not freeze_first_coord:
+        M = torch.randn((m, m), generator=generator, dtype=dtype)
+        return qr_retraction(M.to(device=device, dtype=dtype))
+
+    if m < 2:
+        raise ValueError("freeze_first_coord=True requires m >= 2")
+
+    M_sub = torch.randn((m - 1, m - 1), generator=generator, dtype=dtype)
+    R_sub = qr_retraction(M_sub.to(device=device, dtype=dtype))
+    return build_block_frozen_matrix(R_sub)
+
+
+def initialize_orthonormal_matrix(
+    m: int,
+    cfg: "TrainConfig",
+    init_R: Optional[Tensor] = None,
+) -> Tensor:
+    """
+    Build the training start matrix, optionally from a fixed pre-sampled matrix.
+    """
+    if init_R is not None:
+        R = init_R.detach().clone().to(device=cfg.device, dtype=cfg.dtype)
+        if R.shape != (m, m):
+            raise ValueError(
+                f"Expected init_R to have shape {(m, m)}, got {tuple(R.shape)}"
+            )
+        return R
+
+    if cfg.init == "identity":
+        if not cfg.freeze_first_coord:
+            return torch.eye(m, device=cfg.device, dtype=cfg.dtype)
+        if m < 2:
+            raise ValueError("freeze_first_coord=True requires m >= 2")
+        R_sub = torch.eye(m - 1, device=cfg.device, dtype=cfg.dtype)
+        return build_block_frozen_matrix(R_sub)
+
+    if cfg.init == "random":
+        return sample_random_orthonormal_matrix(
+            m,
+            device=cfg.device,
+            dtype=cfg.dtype,
+            seed=cfg.seed,
+            freeze_first_coord=cfg.freeze_first_coord,
+        )
+
+    raise ValueError(f"Unknown init='{cfg.init}'")
 
 
 # -----------------------------
@@ -326,6 +389,7 @@ def learn_universal_orthonormal_matrix(
     train_z: Tensor,
     val_z: Tensor,
     cfg: TrainConfig,
+    init_R: Optional[Tensor] = None,
 ) -> Tuple[Tensor, Tensor, list, dict]:
     """
     Learn a universal orthonormal redistribution matrix.
@@ -342,27 +406,7 @@ def learn_universal_orthonormal_matrix(
     val_z = val_z.to(device=cfg.device, dtype=cfg.dtype)
     N, m = train_z.shape
 
-    if not cfg.freeze_first_coord:
-        if cfg.init == "identity":
-            R = torch.eye(m, device=cfg.device, dtype=cfg.dtype)
-        elif cfg.init == "random":
-            M = torch.randn(m, m, device=cfg.device, dtype=cfg.dtype)
-            R = qr_retraction(M)
-        else:
-            raise ValueError(f"Unknown init='{cfg.init}'")
-    else:
-        if m < 2:
-            raise ValueError("freeze_first_coord=True requires m >= 2")
-
-        if cfg.init == "identity":
-            R_sub = torch.eye(m - 1, device=cfg.device, dtype=cfg.dtype)
-        elif cfg.init == "random":
-            M_sub = torch.randn(m - 1, m - 1, device=cfg.device, dtype=cfg.dtype)
-            R_sub = qr_retraction(M_sub)
-        else:
-            raise ValueError(f"Unknown init='{cfg.init}'")
-
-        R = build_block_frozen_matrix(R_sub)
+    R = initialize_orthonormal_matrix(m, cfg, init_R=init_R)
 
     history = []
 
@@ -466,6 +510,7 @@ def run_grid_search(
     tau_select_grid,
     batch_size_grid,
     save_dir: str = "grid_search_results",
+    fixed_init_R: Optional[Tensor] = None,
 ):
     """
     Grid search hyperparameters. Each run is trained on train_z, and both the
@@ -480,6 +525,12 @@ def run_grid_search(
     global_best_R = None
     global_best_info = None
     all_results = []
+
+    fixed_init_path = None
+    if fixed_init_R is not None:
+        fixed_init_path = os.path.join(save_dir, "fixed_init_R.npy")
+        np.save(fixed_init_path, fixed_init_R.detach().cpu().numpy())
+        print(f"Shared initialization matrix saved to: {fixed_init_path}")
 
     run_id = 0
 
@@ -504,6 +555,7 @@ def run_grid_search(
             train_z=train_z,
             val_z=val_z,
             cfg=cfg,
+            init_R=fixed_init_R,
         )
 
         final_train_score = score_matrix_on_dataset(final_R, train_z, cfg.objective_k)
@@ -562,6 +614,7 @@ def run_grid_search(
         "best_orthogonality_error": global_best_info["best_orthogonality_error"],
         "best_step": global_best_info["best_step"],
         "best_R_path": global_best_info["global_best_R_path"],
+        "fixed_init_R_path": fixed_init_path,
         "all_results": all_results,
     }
 
@@ -633,6 +686,13 @@ def main():
 
     print("%%%%%%%%%%%%%%% Grid Search Training... %%%%%%%%%%%%%%%%%")
 
+    requested_init = runtime_cfg.get("init", "random")
+    if requested_init != "random":
+        print(
+            f"Overriding train.init={requested_init!r} "
+            "to use a fixed random orthonormal start."
+        )
+
     base_cfg = TrainConfig(
         steps=train_params["steps"],
         batch_size=runtime_cfg.get("batch_size", Z_train.shape[0]),
@@ -641,11 +701,21 @@ def main():
         tau_select=0.5,          # overwritten by grid
         objective_k=hash_cfg["topk_smallest_k"],
         device=runtime_cfg["device"],
-        init=runtime_cfg["init"],
+        init="random",
+        seed=runtime_cfg.get("seed", 0),
         verbose_every=runtime_cfg["verbose_every"],
         save_best_path=runtime_cfg["save_best_path"],
         freeze_first_coord=hash_cfg["drop_DC"],
     )
+
+    fixed_init_R = sample_random_orthonormal_matrix(
+        Z_train.shape[1],
+        device=base_cfg.device,
+        dtype=base_cfg.dtype,
+        seed=base_cfg.seed,
+        freeze_first_coord=base_cfg.freeze_first_coord,
+    )
+    print("Using one fixed random orthonormal matrix as the shared initialization.")
 
     lr_grid = [5e-4, 1e-3, 5e-3, 1e-2, 5e-2]
     tau_rank_grid = [0.05, 0.1, 0.5, 1.0]
@@ -661,6 +731,7 @@ def main():
         tau_select_grid=tau_select_grid,
         batch_size_grid=batch_size_grid,
         save_dir="grid_search_results_v1",
+        fixed_init_R=fixed_init_R,
     )
 
     print("\nBest hyperparameters selected by validation score:")
@@ -668,10 +739,11 @@ def main():
     print(f"tau_rank = {best_cfg.tau_rank}")
     print(f"tau_select = {best_cfg.tau_select}")
     print(f"batch_size = {best_cfg.batch_size}")
+    return best_cfg, final_R, best_R, best_info, Z_train, Z_val
 
 
 if __name__ == "__main__":
-    main()
+    best_cfg, final_R, best_R, best_info, Z_train, Z_val = main()
 
     print("\nEvaluation of final R from best run on TRAIN:")
     final_train_stats = evaluate_matrix(final_R, Z_train, k=best_cfg.objective_k)

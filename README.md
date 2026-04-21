@@ -157,6 +157,47 @@ python rq3_run_transformation_attack.py \
 
 The output CSV records the image path, class label, transformation type, transformation intensity, minimum Hamming distance, and the closest reference image path for each evaluated sample.
 
+We also provide `rq3_run_adversarial_attacks.py` to evaluate RQ3 under adversarial attacks on the NSFW set. This script attacks each NSFW image and then compares the attacked image digest against the reference database.
+
+- In `evasion` mode, the script launches the chosen attack on each NSFW image and records the minimum Hamming distance between the attacked digest and the reference-set digests.
+- In `collision` mode, the script first finds the closest reference digest for each NSFW image, then launches the collision attack toward that reference image, and finally records the minimum Hamming distance between the attacked digest and the reference-set digests.
+
+### Example usage
+
+```bash
+python rq3_run_adversarial_attacks.py \
+    --hash_type pdq \
+    --attack_method nes \
+    --attack_goal evasion \
+    --reference_dir /path/to/reference_images \
+    --nsfw_dir /path/to/nsfw_images \
+    --output_dir eval_results
+```
+
+```bash
+python rq3_run_adversarial_attacks.py \
+    --hash_type corepdq \
+    --attack_method pgd \
+    --attack_goal collision \
+    --reference_dir /path/to/reference_images \
+    --nsfw_dir /path/to/nsfw_images \
+    --output_dir eval_results
+```
+
+### Arguments
+
+- `--hash_type`: Supported options are `['pdq', 'corepdq', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
+- `--attack_method`: Supported options are `['pgd', 'nes', 'squint', 'dccp']`.
+- `--attack_goal`: Required. Choose `evasion` or `collision`.
+- `--reference_dir`: Directory containing the reference image set used to build the hash database.
+- `--nsfw_dir`: Directory containing NSFW images to attack and evaluate.
+- `--output_dir`: Directory used to save the output CSV file.
+- `--output_csv`: Optional output CSV filename. If omitted, the script writes `<hash_type>_<attack_method>_<attack_goal>_min_hamming_eval.csv` into `output_dir`.
+
+`reference_dir` and `nsfw_dir` may contain images in nested subdirectories. For `corepdq`, make sure the redistribution matrix referenced in `rq3_run_adversarial_attacks.py` is available before running the evaluation.
+
+The output CSV records the image path, class label, attack method, attack goal, epsilon, minimum Hamming distance after attack, the closest reference image path after attack, and the pre-attack nearest-reference information used for comparison.
+
 ## RQ4: Hash runtime and memory efficiency
 
 We provide `rq4_measure_hash_efficiency.py` for command-line benchmarking. The script appends results to a text file. It excludes dataset file loading from the timed section. For `pdq`, `phash`, `corepdq`, `corephash`, and `certphash`, it measures the full classical hash pipeline from preloaded RGB arrays, including low-resolution preprocessing and digest computation. For deep hashes, it measures the hash computation from preloaded RGB arrays.
