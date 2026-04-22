@@ -8,7 +8,11 @@ import numpy as np
 import torch
 from PIL import Image
 
-import hash_utils
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+import deep_hash_wrapper as hash_utils
 
 
 # ============================================================

@@ -80,14 +80,12 @@ def build_hash_function(hash_type):
             wrapper = UnifiedHashWrapper(
                 method=method,
                 mode=mode,
-                Q_path=DCCP_Q_PATH[hash_type_lower],
-                device="cpu"
+                Q_path=DCCP_Q_PATH[hash_type_lower]
             )
         else:
             wrapper = UnifiedHashWrapper(
                 method=hash_type_lower,
-                Q_path=DCCP_Q_PATH[hash_type_lower],
-                device="cpu"
+                Q_path=DCCP_Q_PATH[hash_type_lower]
             )
 
         def get_digest(pil_img):

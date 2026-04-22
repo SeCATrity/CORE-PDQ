@@ -1,0 +1,552 @@
+import argparse
+import os
+import json
+from dataclasses import dataclass
+from typing import Tuple
+
+import torch
+from torch import Tensor
+
+import numpy as np
+from PIL import Image
+
+from hash_wrapper import *
+
+
+# -----------------------------
+# Utilities
+# -----------------------------
+
+def sym(A: Tensor) -> Tensor:
+    """Symmetric part of a square matrix."""
+    return 0.5 * (A + A.T)
+
+
+def qr_retraction(M: Tensor) -> Tensor:
+    """
+    Retract an unconstrained matrix back to the orthogonal group using QR.
+    """
+    Q, R = torch.linalg.qr(M)
+    diag = torch.sign(torch.diag(R))
+    diag[diag == 0] = 1.0
+    Q = Q @ torch.diag(diag)
+    return Q
+
+
+def build_block_frozen_matrix(R_sub: Tensor) -> Tensor:
+    """
+    Build a full orthonormal matrix with first row/column frozen as e1.
+    """
+    m_sub = R_sub.shape[0]
+    m = m_sub + 1
+    R = torch.eye(m, device=R_sub.device, dtype=R_sub.dtype)
+    R[1:, 1:] = R_sub
+    return R
+
+
+def extract_free_block(R: Tensor) -> Tensor:
+    """
+    Extract the trainable bottom-right block from a full matrix.
+    """
+    return R[1:, 1:].clone()
+
+
+# -----------------------------
+# Differentiable order surrogate
+# -----------------------------
+
+def soft_rank(x: Tensor, tau: float) -> Tensor:
+    """
+    Differentiable approximation of ascending rank for each entry in x.
+    """
+    diff = x.unsqueeze(-1) - x.unsqueeze(-2)
+    P = torch.sigmoid(diff / tau)
+    return 1.0 + P.sum(dim=-1) - 0.5
+
+
+def soft_order_statistic(x: Tensor, k: int, tau_rank: float, tau_select: float) -> Tensor:
+    """
+    Differentiable approximation of the k-th smallest element of x.
+    """
+    r = soft_rank(x, tau=tau_rank)
+    logits = -((r - float(k)) ** 2) / tau_select
+    w = torch.softmax(logits, dim=-1)
+    return (w * x).sum(dim=-1)
+
+
+def soft_median(x: Tensor, tau_rank: float, tau_select: float) -> Tensor:
+    """
+    Differentiable approximation of the median.
+
+    For odd m: middle order statistic.
+    For even m: average of the two middle order statistics.
+    """
+    m = x.shape[-1]
+    if m % 2 == 1:
+        k = m // 2 + 1
+        return soft_order_statistic(x, k, tau_rank=tau_rank, tau_select=tau_select)
+    else:
+        k1 = m // 2
+        k2 = k1 + 1
+        z1 = soft_order_statistic(x, k1, tau_rank=tau_rank, tau_select=tau_select)
+        z2 = soft_order_statistic(x, k2, tau_rank=tau_rank, tau_select=tau_select)
+        return 0.5 * (z1 + z2)
+
+
+def soft_abs(x: Tensor, eps: float = 1e-8) -> Tensor:
+    """Smooth approximation of absolute value."""
+    return torch.sqrt(x * x + eps)
+
+
+def soft_k_smallest_margin_mean(
+    x: Tensor,
+    k: int,
+    tau_rank: float,
+    tau_select: float,
+    eps_abs: float = 1e-8,
+) -> Tensor:
+    """
+    Differentiable approximation of:
+        mean of the k smallest margins |x_i - median(x)|
+    """
+    m = x.shape[-1]
+    if not (1 <= k <= m):
+        raise ValueError(f"Expected 1 <= k <= {m}, got k={k}")
+
+    med = soft_median(x, tau_rank=tau_rank, tau_select=tau_select)
+    margins = soft_abs(x - med.unsqueeze(-1), eps=eps_abs)
+
+    vals = [
+        soft_order_statistic(margins, i, tau_rank=tau_rank, tau_select=tau_select)
+        for i in range(1, k + 1)
+    ]
+    return torch.stack(vals, dim=0).mean(dim=0)
+
+
+# -----------------------------
+# Model / training config
+# -----------------------------
+
+@dataclass
+class TrainConfig:
+    steps: int = 2000
+    batch_size: int = 128
+    lr: float = 1e-1
+    tau_rank: float = 0.1
+    tau_select: float = 0.5
+    objective_k: int = 1
+    device: str = "cpu"
+    dtype: torch.dtype = torch.float64
+    init: str = "identity"   # "identity" or "random"
+    seed: int = 0
+    verbose_every: int = 100
+    save_best_path: str = "best_R.npy"
+    freeze_first_coord: bool = False
+
+
+# -----------------------------
+# Core objective
+# -----------------------------
+
+def batch_objective(
+    R: Tensor,
+    batch_z: Tensor,
+    objective_k: int,
+    tau_rank: float,
+    tau_select: float,
+) -> Tensor:
+    """
+    Average smoothed mean of the k smallest margins over a batch.
+    """
+    z_tilde = batch_z @ R.T
+    scores = soft_k_smallest_margin_mean(
+        z_tilde,
+        k=objective_k,
+        tau_rank=tau_rank,
+        tau_select=tau_select,
+    )
+    return scores.mean()
+
+
+# -----------------------------
+# Evaluation helpers
+# -----------------------------
+
+@torch.no_grad()
+def exact_median(z: Tensor) -> Tensor:
+    """
+    Exact median for each row.
+
+    For odd m: middle value.
+    For even m: average of the two middle values.
+    """
+    m = z.shape[-1]
+    zs, _ = torch.sort(z, dim=-1)
+
+    if m % 2 == 1:
+        return zs[..., m // 2]
+    else:
+        k = m // 2
+        return 0.5 * (zs[..., k - 1] + zs[..., k])
+
+
+@torch.no_grad()
+def exact_k_smallest_margin_mean(z: Tensor, k: int) -> Tensor:
+    """
+    Exact mean of the k smallest margins |z_i - median(z)| for each row.
+    """
+    m = z.shape[-1]
+    if not (1 <= k <= m):
+        raise ValueError(f"Expected 1 <= k <= {m}, got k={k}")
+
+    med = exact_median(z)
+    margins = torch.abs(z - med.unsqueeze(-1))
+    margins_sorted, _ = torch.sort(margins, dim=-1)
+    return margins_sorted[..., :k].sum(dim=-1)
+
+
+@torch.no_grad()
+def evaluate_matrix(R: Tensor, z: Tensor, k: int) -> dict:
+    """
+    Compare average exact mean of the k smallest margins before vs after transformation.
+    """
+    z = z.to(R.device, R.dtype)
+    before = exact_k_smallest_margin_mean(z, k).mean().item()
+    after = exact_k_smallest_margin_mean(z @ R.T, k).mean().item()
+    return {
+        f"avg_mean_top{k}_smallest_margins_before": before,
+        f"avg_mean_top{k}_smallest_margins_after": after,
+        "improvement": after - before,
+    }
+
+
+@torch.no_grad()
+def orthogonality_error(R: Tensor) -> float:
+    """Frobenius norm of R^T R - I."""
+    m = R.shape[0]
+    err = torch.linalg.norm(R.T @ R - torch.eye(m, device=R.device, dtype=R.dtype))
+    return float(err.item())
+
+
+@torch.no_grad()
+def score_matrix_on_dataset(R: Tensor, z: Tensor, k: int) -> float:
+    """
+    Exact evaluation score used for selection.
+    """
+    z = z.to(R.device, R.dtype)
+    return exact_k_smallest_margin_mean(z @ R.T, k).mean().item()
+
+
+# -----------------------------
+# Data loading
+# -----------------------------
+
+def load_config(config_path: str):
+    with open(config_path, "r") as f:
+        return json.load(f)
+
+
+def build_pdq_hasher(img_size, hash_cfg: dict):
+    return PDQ(
+        img_size,
+        redistribute=False,
+        key=hash_cfg["key"],
+        drop_DC=False,
+    )
+
+
+def compute_coeff_matrix(img_dir: str, max_images: int, img_size, hasher) -> Tensor:
+    img_paths = [
+        os.path.join(img_dir, f)
+        for f in os.listdir(img_dir)
+        if not f.startswith(".")
+    ][:max_images]
+
+    coeff_list = []
+    print(f"Loading coefficients from: {img_dir}")
+    for img_path in img_paths:
+        with Image.open(img_path).resize(img_size) as img:
+            if img.mode != "RGB":
+                continue
+            # img = Image.open(img_path).convert('RGB')
+            arr_img = np.array(img)
+            processed_img = hasher.downsample(arr_img, use_matrix=False)
+            _, coeffs = hasher.compute_digest(processed_img, use_matrix=False)
+            coeff_list.append(coeffs)
+
+    Z = np.stack(coeff_list, axis=0)
+    if isinstance(Z, np.ndarray):
+        Z = torch.from_numpy(Z).float()
+    else:
+        Z = Z.float()
+
+    assert Z.ndim == 2, f"Expected shape (N, m), got {tuple(Z.shape)}"
+    print(Z.shape)
+    return Z
+
+
+# -----------------------------
+# Training
+# -----------------------------
+
+def learn_universal_orthonormal_matrix(
+    train_z: Tensor,
+    val_z: Tensor,
+    cfg: TrainConfig,
+) -> Tuple[Tensor, Tensor, list, dict]:
+    """
+    Learn a universal orthonormal redistribution matrix.
+
+    Returns:
+        final_R: final iterate
+        best_R: best matrix according to VALIDATION exact objective
+        history: surrogate objective history
+        best_info: dict with best step / best validation score / orthogonality error
+    """
+    torch.manual_seed(cfg.seed)
+
+    train_z = train_z.to(device=cfg.device, dtype=cfg.dtype)
+    val_z = val_z.to(device=cfg.device, dtype=cfg.dtype)
+    N, m = train_z.shape
+
+    if not cfg.freeze_first_coord:
+        if cfg.init == "identity":
+            R = torch.eye(m, device=cfg.device, dtype=cfg.dtype)
+        elif cfg.init == "random":
+            M = torch.randn(m, m, device=cfg.device, dtype=cfg.dtype)
+            R = qr_retraction(M)
+        else:
+            raise ValueError(f"Unknown init='{cfg.init}'")
+    else:
+        if m < 2:
+            raise ValueError("freeze_first_coord=True requires m >= 2")
+
+        if cfg.init == "identity":
+            R_sub = torch.eye(m - 1, device=cfg.device, dtype=cfg.dtype)
+        elif cfg.init == "random":
+            M_sub = torch.randn(m - 1, m - 1, device=cfg.device, dtype=cfg.dtype)
+            R_sub = qr_retraction(M_sub)
+        else:
+            raise ValueError(f"Unknown init='{cfg.init}'")
+
+        R = build_block_frozen_matrix(R_sub)
+
+    history = []
+
+    original_train_score = score_matrix_on_dataset(R, train_z, cfg.objective_k)
+    original_val_score = score_matrix_on_dataset(R, val_z, cfg.objective_k)
+    print(f"original train exact score = {original_train_score:.6f}")
+    print(f"original val exact score   = {original_val_score:.6f}")
+
+    best_R = R.detach().clone()
+    best_val_score = original_val_score
+    best_train_score_at_best_val = original_train_score
+    best_step = -1
+
+    np.save(cfg.save_best_path, best_R.detach().cpu().numpy())
+
+    for step in range(cfg.steps):
+        idx = torch.randint(0, N, (cfg.batch_size,), device=cfg.device)
+        batch = train_z[idx]
+
+        if not cfg.freeze_first_coord:
+            R_var = R.detach().clone().requires_grad_(True)
+
+            obj = batch_objective(
+                R_var,
+                batch,
+                objective_k=cfg.objective_k,
+                tau_rank=cfg.tau_rank,
+                tau_select=cfg.tau_select,
+            )
+
+            obj.backward()
+            G = R_var.grad
+
+            with torch.no_grad():
+                H = G - R @ sym(R.T @ G)
+                R_new = R + cfg.lr * H
+                R = qr_retraction(R_new)
+
+        else:
+            R_sub = extract_free_block(R).detach().clone().requires_grad_(True)
+            R_full = build_block_frozen_matrix(R_sub)
+
+            obj = batch_objective(
+                R_full,
+                batch,
+                objective_k=cfg.objective_k,
+                tau_rank=cfg.tau_rank,
+                tau_select=cfg.tau_select,
+            )
+
+            obj.backward()
+            G_sub = R_sub.grad
+
+            with torch.no_grad():
+                H_sub = G_sub - R_sub @ sym(R_sub.T @ G_sub)
+                R_sub_new = R_sub + cfg.lr * H_sub
+                R_sub = qr_retraction(R_sub_new)
+                R = build_block_frozen_matrix(R_sub)
+
+        history.append(float(obj.item()))
+
+        if cfg.verbose_every > 0 and (step % cfg.verbose_every == 0 or step == cfg.steps - 1):
+            with torch.no_grad():
+                train_score = score_matrix_on_dataset(R, train_z, cfg.objective_k)
+                val_score = score_matrix_on_dataset(R, val_z, cfg.objective_k)
+
+                if val_score > best_val_score:
+                    best_val_score = val_score
+                    best_train_score_at_best_val = train_score
+                    best_step = step
+                    best_R = R.detach().clone()
+                    np.save(cfg.save_best_path, best_R.detach().cpu().numpy())
+
+    best_info = {
+        "best_step": best_step,
+        "best_val_score": best_val_score,
+        "best_train_score_at_best_val": best_train_score_at_best_val,
+        "best_orthogonality_error": orthogonality_error(best_R),
+        "save_path": cfg.save_best_path,
+    }
+
+    print(
+        f"best_val_score={best_val_score:.6f}, "
+        f"best_train_score_at_best_val={best_train_score_at_best_val:.6f}, "
+        f"best_orthogonality_error={orthogonality_error(best_R):.6f}"
+    )
+
+    return R, best_R, history, best_info
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Train a PDQ redistribution matrix using parameters loaded from a config file."
+    )
+    parser.add_argument(
+        "--config",
+        required=True,
+        help="Path to the config JSON file.",
+    )
+    parser.add_argument(
+        "--k",
+        required=True,
+        type=int,
+        help="Number of smallest margins to optimize.",
+    )
+    return parser.parse_args()
+
+
+def resolve_output_path(k: int) -> str:
+    output_dir = os.path.join("results", "RQ5")
+    os.makedirs(output_dir, exist_ok=True)
+    return os.path.join(output_dir, f"optimal_R_k_{k}.npy")
+
+
+# -----------------------------
+# Main
+# -----------------------------
+
+def main():
+    args = parse_args()
+    config = load_config(args.config)
+
+    img_size = (512, 512)
+    hash_cfg = config["pdq"]
+    data_cfg = config["data"]
+    runtime_cfg = config["train"]
+    train_params = config["train_params_by_img_size"][f"{str(img_size[0])}x{str(img_size[0])}"]
+
+    hasher = build_pdq_hasher(img_size, hash_cfg)
+
+    train_dir = data_cfg["train_data_dir"]
+    train_max_images = data_cfg["train_max_images"]
+    val_dir = data_cfg["test_data_dir"]
+    val_max_images = data_cfg["test_max_images"]
+    output_path = resolve_output_path(args.k)
+
+    print("%%%%%%%%%%%%%%% Prepare training data %%%%%%%%%%%%%%%%%")
+    Z_train = compute_coeff_matrix(train_dir, train_max_images, img_size, hasher)
+
+    print("%%%%%%%%%%%%%%% Prepare validation data %%%%%%%%%%%%%%%%%")
+    Z_val = compute_coeff_matrix(val_dir, val_max_images, img_size, hasher)
+
+    assert Z_train.ndim == 2, f"Expected train shape (N, m), got {tuple(Z_train.shape)}"
+    assert Z_val.ndim == 2, f"Expected val shape (N, m), got {tuple(Z_val.shape)}"
+    assert Z_train.shape[1] == Z_val.shape[1], (
+        f"Train/val feature dimensions differ: {Z_train.shape[1]} vs {Z_val.shape[1]}"
+    )
+
+    print("%%%%%%%%%%%%%%% Training... %%%%%%%%%%%%%%%%%")
+
+    cfg = TrainConfig(
+        steps=train_params["steps"],
+        batch_size=train_params.get("batch_size", runtime_cfg.get("batch_size", Z_train.shape[0])),
+        lr=train_params["lr"],
+        tau_rank=train_params["tau_rank"],
+        tau_select=train_params["tau_select"],
+        objective_k=args.k,
+        device=runtime_cfg["device"],
+        init=runtime_cfg["init"],
+        verbose_every=runtime_cfg["verbose_every"],
+        save_best_path=output_path,
+        freeze_first_coord=hash_cfg["drop_DC"],
+    )
+
+    print("Loaded training configuration:")
+    print(f"config_path = {args.config}")
+    print(f"k = {cfg.objective_k}")
+    print(f"steps = {cfg.steps}")
+    print(f"batch_size = {cfg.batch_size}")
+    print(f"lr = {cfg.lr}")
+    print(f"tau_rank = {cfg.tau_rank}")
+    print(f"tau_select = {cfg.tau_select}")
+    print(f"output_path = {cfg.save_best_path}")
+
+    final_R, best_R, history, best_info = learn_universal_orthonormal_matrix(
+        train_z=Z_train,
+        val_z=Z_val,
+        cfg=cfg,
+    )
+
+    final_train_score = score_matrix_on_dataset(final_R, Z_train, cfg.objective_k)
+    final_val_score = score_matrix_on_dataset(final_R, Z_val, cfg.objective_k)
+    best_train_score = score_matrix_on_dataset(best_R, Z_train, cfg.objective_k)
+    best_val_score = score_matrix_on_dataset(best_R, Z_val, cfg.objective_k)
+
+    best_info["best_train_score"] = best_train_score
+    best_info["best_val_score"] = best_val_score
+    best_info["history_length"] = len(history)
+
+    print("\nFinal training results:")
+    print(f"final_train_score = {final_train_score:.6f}")
+    print(f"final_val_score = {final_val_score:.6f}")
+    print(f"best_train_score = {best_train_score:.6f}")
+    print(f"best_val_score = {best_val_score:.6f}")
+
+    print("\nEvaluation of final R on TRAIN:")
+    final_train_stats = evaluate_matrix(final_R, Z_train, k=cfg.objective_k)
+    for key, value in final_train_stats.items():
+        print(f"{key}: {value:.6f}")
+    print(f"final ||R^T R - I||_F = {orthogonality_error(final_R):.6e}")
+
+    print("\nEvaluation of selected best R on TRAIN:")
+    best_train_stats = evaluate_matrix(best_R, Z_train, k=cfg.objective_k)
+    for key, value in best_train_stats.items():
+        print(f"{key}: {value:.6f}")
+    print(f"selected ||R^T R - I||_F = {orthogonality_error(best_R):.6e}")
+
+    print("\nEvaluation of selected best R on VALIDATION:")
+    best_val_stats = evaluate_matrix(best_R, Z_val, k=cfg.objective_k)
+    for key, value in best_val_stats.items():
+        print(f"{key}: {value:.6f}")
+    print(f"best_step = {best_info['best_step']}")
+    print(f"best_train_score = {best_info['best_train_score']:.6f}")
+    print(f"best_val_score = {best_info['best_val_score']:.6f}")
+    print(f"selected ||R^T R - I||_F = {best_info['best_orthogonality_error']:.6e}")
+    print(f"best R saved to: {best_info['save_path']}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,23 +1,23 @@
-
 from __future__ import annotations
 
 from typing import Dict, Optional, Any
 from abc import ABC, abstractmethod
 import os
 import sys
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 import cv2
 import torch
 from PIL import Image
 
-from pdq_phash_wrapper import UnifiedHashWrapper, hamming_distance
+from hash_wrapper import UnifiedHashWrapper, hamming_distance
 
-sys.path.append("adversarial_attack")
+from .config import QUERY_BUDGET
+from .norms import l2_norm
 
-from config import QUERY_BUDGET
-from norms import l2_norm
-import hash_utils
+import deep_hash_wrapper as hash_utils
 
 
 class ProposalStrategy(ABC):
@@ -207,8 +207,8 @@ def _run_nes_wrapper_attack(
     sample_size: int,
     query_budget: Optional[int],
 ) -> Dict[str, Any]:
-    resolved_model_type = "solution" if hash_type.startswith("rd") else model_type
-    resolved_hash_type = hash_type[2:] if hash_type.startswith("rd") else hash_type
+    resolved_model_type = "core" if hash_type.startswith("core") else model_type
+    resolved_hash_type = hash_type[4:] if hash_type.startswith("core") else hash_type
 
     hash_wrapper = UnifiedHashWrapper(
         method=resolved_hash_type,

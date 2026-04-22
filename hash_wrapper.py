@@ -287,13 +287,14 @@ class pHash:
 
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 class PDQ:
-    def __init__(self, img_size=(128,128), redistribute=True, key="This is the key!", drop_DC=True, Q_path=None, device=None):
+    def __init__(self, img_size, redistribute=True, key="This is the key!", drop_DC=True, Q_path=None, device=None):
         self.PDQ_JAROSZ_WINDOW_SIZE_DIVISOR = 128
         self.PDQ_NUM_JAROSZ_XY_PASSES = 2
         self.key, self.Q_path = key, Q_path
         self.WIDTH, self.HEIGHT = img_size
         self.redistribute, self.drop_DC = redistribute, drop_DC
         self.device = _resolve_optional_device(device)
+        self._preprocess_tensor_cache = {}
         self._weight_tensor_cache = {}
         self._box_index_cache = {}
         self._decimation_index_cache = {}
@@ -311,6 +312,15 @@ class PDQ:
             weight_matrix = self.W.toarray() if sp.issparse(self.W) else np.asarray(self.W)
             cached = torch.as_tensor(weight_matrix, dtype=torch.float64, device=device)
             self._weight_tensor_cache[cache_key] = cached
+        return cached
+
+    def _get_preprocess_tensor(self, device):
+        cache_key = str(device)
+        cached = self._preprocess_tensor_cache.get(cache_key)
+        if cached is None:
+            preprocess_matrix = self.P.toarray() if sp.issparse(self.P) else np.asarray(self.P)
+            cached = torch.as_tensor(preprocess_matrix, dtype=torch.float64, device=device)
+            self._preprocess_tensor_cache[cache_key] = cached
         return cached
 
     def _get_box_indices_torch(self, length: int, window_size: int, device):
@@ -396,8 +406,6 @@ class PDQ:
                 antialias=True,
             )
 
-        # Keep the luma conversion and Jarosz passes on the GPU so the timed
-        # PDQ path is not bottlenecked by CPU preprocessing.
         luma = (
             0.299 * image_tensor[:, 0, :, :]
             + 0.587 * image_tensor[:, 1, :, :]
@@ -416,10 +424,6 @@ class PDQ:
         row_indices = self._get_decimation_indices_torch(work_height, filtered.device)
         col_indices = self._get_decimation_indices_torch(work_width, filtered.device)
         return filtered.index_select(0, row_indices).index_select(1, col_indices)
-
-    def hash_image_cuda(self, rgb: np.ndarray | torch.Tensor):
-        luma = self.downsample_cuda(rgb)
-        return self.compute_digest(luma, use_matrix=False)
         
     # ----------------------------------------------------------------------------------------------------------
     def build_thumbnail_matrix(self, max_size=(512,512)):
@@ -736,7 +740,18 @@ class PDQ:
     def downsample(self, rgb: np.ndarray, use_matrix=False) -> np.ndarray:
         if rgb.ndim != 3 or rgb.shape[2] != 3:
             raise ValueError(f"Expected RGB image of shape (H,W,3), got {rgb.shape}")
-        if use_matrix:
+        can_use_precomputed_matrix = (
+            rgb.shape[0] == int(self.HEIGHT) and rgb.shape[1] == int(self.WIDTH)
+        )
+
+        if self.device is not None and not use_matrix:
+            out = self.downsample_cuda(rgb).detach().cpu().numpy().astype(np.float64, copy=False)
+        elif self.device is not None and can_use_precomputed_matrix:
+            x = torch.as_tensor(rgb, dtype=torch.float64, device=self.device)
+            x = x.permute(2, 0, 1).reshape(-1) / 255.0
+            z = self._get_preprocess_tensor(self.device) @ x
+            out = z.reshape(64, 64).detach().cpu().numpy()
+        elif use_matrix and can_use_precomputed_matrix:
             x = rgb.transpose(2,0,1).reshape(-1)
             x = x/255
             z = self.P @ x
@@ -784,74 +799,121 @@ class PDQ:
         j, i = np.arange(k), np.arange(k)
         M = np.cos((np.pi / k) * (j[None, :] + 0.5) * i[:, None]).astype(np.float64)
         M[0, :] *= 1.0 / np.sqrt(k); M[1:, :] *= np.sqrt(2.0 / k)
-
-        # The reference PDQ implementation hashes the AC-only (1..16, 1..16)
-        # DCT block and exposes it in reverse order along both frequency axes.
-        ac_slice = slice(c, 0, -1)
-        Mv, Mu = M[ac_slice, :], M[ac_slice, :]
+        Mv, Mu = M[:c, :], M[:c, :]
         A_full = sp.csr_matrix(np.kron(Mu, Mv))
         self.W = A_full
 
     # ----------------------------------------------------------------------------------------------------------
-    def _normalize_pdq_luma_numpy(self, img: np.ndarray) -> np.ndarray:
-        luma = np.asarray(img, dtype=np.float64)
-        if luma.size == 0:
-            return luma
-        if luma.max() <= 1.0 + 1e-6 and luma.min() >= -1e-6:
-            return luma
-        return luma / 255.0
-
-    # ----------------------------------------------------------------------------------------------------------
-    def _normalize_pdq_luma_torch(self, img: torch.Tensor) -> torch.Tensor:
-        luma = img.to(dtype=torch.float64)
-        if luma.numel() == 0:
-            return luma
-        max_val = float(luma.max())
-        min_val = float(luma.min())
-        if max_val <= 1.0 + 1e-6 and min_val >= -1e-6:
-            return luma
-        return luma / 255.0
-
-    # ----------------------------------------------------------------------------------------------------------
-    def sample_Q(self, dimension=256, key=None, Q_path=None):
-        
+    def sample_Q(
+        self,
+        dimension=256,
+        key=None,
+        Q_path=None,
+        mode="dense",
+        block_size=8,
+        num_anchors=3,
+        anchor_first=True,
+    ):
         if key is None:
             key = self.key
         if Q_path is None:
             Q_path = self.Q_path
-        
-        if self.Q_path is not None:
+
+        if Q_path is not None:
             self.Q = np.load(Q_path)
-        else:
-            key_bytes = key.encode("utf-8")
-            digest = hashlib.sha256(key_bytes).digest()
-            seed_u32 = np.frombuffer(digest, dtype=np.uint32)
-            rng = np.random.default_rng(np.random.SeedSequence(seed_u32.tolist()))
+            return
 
-            if self.drop_DC:
-                # Reference PDQ already excludes the true DC term. Keep the
-                # first retained low-frequency component fixed to preserve the
-                # existing API/behavior of the redistribution option.
-                d = dimension - 1
-                Z = rng.standard_normal((d, d), dtype=np.float64)
-                Q, R = np.linalg.qr(Z)
-                diag = np.diag(R)
-                s = np.sign(diag)
-                s[s == 0] = 1.0
-                Q = Q * s  # make QR deterministic up to sign
+        key_bytes = key.encode("utf-8")
+        digest = hashlib.sha256(key_bytes).digest()
+        seed_u32 = np.frombuffer(digest, dtype=np.uint32)
+        rng = np.random.default_rng(np.random.SeedSequence(seed_u32.tolist()))
 
-                # Build block-diagonal Q_full that keeps the first coefficient fixed
-                Q_full = np.eye(dimension, dtype=np.float64)
-                Q_full[1:, 1:] = Q
-                self.Q = Q_full
+        def _random_orthogonal_block(size: int) -> np.ndarray:
+            Z = rng.standard_normal((size, size), dtype=np.float64)
+            Q, R = np.linalg.qr(Z)
+            diag = np.diag(R)
+            s = np.sign(diag)
+            s[s == 0] = 1.0
+            return Q * s
+
+        def _sample_sparse_block_orthogonal(d: int) -> np.ndarray:
+            if d <= 1:
+                return np.eye(d, dtype=np.float64)
+
+            if num_anchors <= 0:
+                raise ValueError("num_anchors must be >= 1")
+
+            k = min(num_anchors, d)
+
+            if anchor_first:
+                anchors = list(range(k))
             else:
-                # Mix all coefficients
-                Z = rng.standard_normal((dimension, dimension), dtype=np.float64)
-                Q, R = np.linalg.qr(Z)
-                diag = np.diag(R)
-                s = np.sign(diag)
-                s[s == 0] = 1.0
-                self.Q = Q * s
+                anchors = rng.choice(d, size=k, replace=False).tolist()
+
+            anchor_set = set(anchors)
+            nonanchors = [i for i in range(d) if i not in anchor_set]
+
+            groups = {a: [a] for a in anchors}
+
+            shuffled = nonanchors.copy()
+            rng.shuffle(shuffled)
+
+            for idx, coord in enumerate(shuffled):
+                a = anchors[idx % k]
+                groups[a].append(coord)
+
+            blocks = []
+            for a in anchors:
+                coords = groups[a]
+                rng.shuffle(coords)
+
+                if a in coords:
+                    coords.remove(a)
+                coords = [a] + coords
+
+                start = 0
+                while start < len(coords):
+                    subcoords = coords[start:start + block_size]
+                    blocks.append(subcoords)
+                    start += block_size
+
+            perm = [i for block in blocks for i in block]
+            if sorted(perm) != list(range(d)):
+                raise RuntimeError("Permutation construction failed.")
+
+            invperm = np.empty(d, dtype=int)
+            invperm[perm] = np.arange(d)
+
+            Q_perm = np.zeros((d, d), dtype=np.float64)
+            offset = 0
+            for block in blocks:
+                b = len(block)
+                Qb = _random_orthogonal_block(b)
+                Q_perm[offset:offset + b, offset:offset + b] = Qb
+                offset += b
+
+            return Q_perm[invperm][:, invperm]
+
+        if self.drop_DC:
+            d = dimension - 1
+
+            if mode == "dense":
+                Q_sub = _random_orthogonal_block(d)
+            elif mode == "sparse_block":
+                Q_sub = _sample_sparse_block_orthogonal(d)
+            else:
+                raise ValueError(f"Unknown mode: {mode}")
+
+            Q_full = np.eye(dimension, dtype=np.float64)
+            Q_full[1:, 1:] = Q_sub
+            self.Q = Q_full
+        else:
+            if mode == "dense":
+                self.Q = _random_orthogonal_block(dimension)
+            elif mode == "sparse_block":
+                self.Q = _sample_sparse_block_orthogonal(dimension)
+            else:
+                raise ValueError(f"Unknown mode: {mode}")
 
     # ----------------------------------------------------------------------------------------------------------
     def compute_W(self):
@@ -863,33 +925,38 @@ class PDQ:
     def compute_digest(self, img, use_matrix=False):
         # [과거 로직 준수] 입력 이미지는 이미 uint8 luma 상태여야 함
         '''img: 64*64 illum image (array)'''
+
         if self.device is not None:
-            if torch.is_tensor(img):
-                img_tensor = img.to(device=self.device, dtype=torch.float64)
+            img_tensor = torch.as_tensor(img, dtype=torch.float64, device=self.device)
+            vec_img = img_tensor.reshape(-1)
+            if torch.max(vec_img) > 1.01:
+                norm_vec_img = vec_img / 255.0
             else:
-                img_tensor = torch.as_tensor(img, dtype=torch.float64, device=self.device)
-            # Keep PDQ coefficients in normalized image scale rather than
-            # scaling the luma back to 0..255 before the DCT.
-            luma_tensor = self._normalize_pdq_luma_torch(img_tensor)
-            coeffs = self._get_weight_tensor(self.device) @ luma_tensor.reshape(-1)
+                norm_vec_img = vec_img
+            coeffs = self._get_weight_tensor(self.device) @ norm_vec_img
             thresh = _torch_midpoint_median(coeffs)
             return (
                 (coeffs > thresh).to(torch.uint8).cpu().numpy(),
                 coeffs.detach().cpu().numpy(),
             )
-            
+
         if use_matrix:
-            luma = self._normalize_pdq_luma_numpy(img)
-            coeffs = self.W @ luma.reshape(-1)
+            vec_img = img.reshape(-1)
+            vec_img = vec_img.astype(np.float64)
+            # if vec_img.max() > 1.01:
+            #     norm_vec_img = vec_img / 255.0
+            # else:
+            #     norm_vec_img = vec_img
+            norm_vec_img = vec_img/255
+            coeffs = self.W @ norm_vec_img
             thresh = np.median(coeffs)
         else:
-            luma = self._normalize_pdq_luma_numpy(img)
             X = scipy.fftpack.dct(
-                                  scipy.fftpack.dct(luma, axis=0, norm="ortho"),
+                                  scipy.fftpack.dct(img, axis=0, norm="ortho"),
                                   axis=1,
                                   norm="ortho"
                                   )
-            coeffs = X[1:17, 1:17][::-1, ::-1].reshape(-1)
+            coeffs = X[:16,:16].flatten()
             thresh = np.median(coeffs)
             if self.redistribute:
                 coeffs = self.Q @ coeffs
@@ -909,6 +976,7 @@ class CertPHash:
             self.model_weights = torch.load(model_path, map_location=self.device)
             self.model.load_state_dict(self.model_weights)
             self.model.to(self.device)
+            self.model.eval()
             self.conversion = self.post_pdq
             self.tfm = transforms.Compose([
                 transforms.Resize((self.dim,self.dim)) if self.dim is not None else transforms.Lambda(lambda x: x),
@@ -921,6 +989,7 @@ class CertPHash:
             self.model_weights = torch.load(model_path, map_location=self.device)
             self.model.load_state_dict(self.model_weights)
             self.model.to(self.device)
+            self.model.eval()
             self.conversion = self.tensor_to_hash
             self.tfm = transforms.Compose([
                 transforms.Resize((self.dim,self.dim)) if self.dim is not None else transforms.Lambda(lambda x: x),
@@ -930,6 +999,10 @@ class CertPHash:
 
 
         self.hash_type = hash_type
+        channels = 1 if self.hash_type == 'pdq' else 3
+        example_input = torch.zeros((1, channels, self.dim, self.dim), dtype=torch.float32, device=self.device)
+        self.bounded_model = BoundedModule(self.model, example_input, bound_opts={"conv_mode": "patches"})
+        self.bounded_model.eval()
 
     def post_pdq(self, x):
         labels = torch.relu(x) > 0.5
@@ -964,10 +1037,8 @@ class CertPHash:
         tensor_img = self.tfm(tensor_img).to(self.device)
         tensor_img = tensor_img.unsqueeze(0)
 
-        with torch.no_grad():
-            model = BoundedModule(self.model, tensor_img, bound_opts={"conv_mode": "patches"})
-            model.eval()
-            y = model(tensor_img.float())
+        with torch.inference_mode():
+            y = self.bounded_model(tensor_img.float())
             y = self.conversion(y)
         return y, None
     
@@ -981,13 +1052,13 @@ class UnifiedHashWrapper:
     def __init__(self, img_size=(128,128), method='pdq', mode='basic', key="This is the key!", Q_path=None, device=None):
         self.method = method
         redistribute = (mode == 'core')
+        drop_DC = (mode == 'core')
         
         print(f"Running {method}, redistribution = {redistribute}")
         
         if method == 'pdq':
-            self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=False, Q_path=None, device=device)
+            self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=None, device=device)
         elif method == 'phash':
-            drop_DC = (mode == 'core')
             self.engine = pHash(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
         elif method == 'certphash':
             if Q_path is not None:
@@ -999,8 +1070,6 @@ class UnifiedHashWrapper:
 
     def get_hash(self, image: np.ndarray) -> np.ndarray:
         # 1. 과거 코드의 Explicit Preprocessing 재현
-        if isinstance(self.engine, PDQ) and self.engine.device is not None and self.engine.device.type == "cuda":
-            return self.engine.hash_image_cuda(image)
         luma = self.engine.downsample(image, use_matrix = False)
         return self.engine.compute_digest(luma, use_matrix = False)
     

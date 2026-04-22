@@ -84,7 +84,7 @@ def build_schemes(img_size):
         img_size,
         redistribute=True,
         key=" ",
-        drop_DC=False,
+        drop_DC=True,
         Q_path=DEFAULT_Q_PATHS["rdpdq"],
     )
 

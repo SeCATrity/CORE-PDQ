@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List
 
-from config import CSV_PATH, RESULTS_DIR, SUMMARY_PATH
+# from .config import CSV_PATH, RESULTS_DIR, SUMMARY_PATH
 
 # Plot 생성에 필요한 핵심 필드들로 재정의
 CSV_FIELDS = [
@@ -21,12 +21,12 @@ CSV_FIELDS = [
 
 @dataclass
 class MetricsLogger:
-    csv_path: Path = CSV_PATH
-    summary_path: Path = SUMMARY_PATH
+    csv_path: Path
+    summary_path: Path
     records: List[Dict] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        # RESULTS_DIR.mkdir(parents=True, exist_ok=True)
         # 파일이 없을 때만 헤더를 작성 (이어쓰기 모드 지원)
         if not self.csv_path.exists():
             with self.csv_path.open("w", newline="") as f:

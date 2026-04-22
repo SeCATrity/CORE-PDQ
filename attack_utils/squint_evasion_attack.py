@@ -10,8 +10,13 @@ import numpy as np
 import torch
 from PIL import Image
 
-from hsja_dist import hsja_dist as hsja
-import hash_utils
+from .hsja_dist import hsja_dist as hsja
+
+import sys
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+import deep_hash_wrapper as hash_utils
 
 # Keep the original workaround from the uploaded paper script.
 torch.hub._validate_not_a_forked_repo = lambda a, b, c: True
@@ -51,7 +56,7 @@ class HashModel:
             CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
             PROJECT_ROOT = os.path.dirname(CURRENT_DIR)
             sys.path.insert(0, PROJECT_ROOT)
-            from pdq_phash_wrapper import PDQ, pHash
+            from hash_wrapper import PDQ, pHash
 
             if self.hash_type == "pdq":
                 self.evaluator = PDQ(
@@ -66,8 +71,8 @@ class HashModel:
                     (128, 128),
                     redistribute=True,
                     key=" ",
-                    drop_DC=True,
-                    Q_path="../grid_search_results_v1/PDQ_512_1000_noDC_imagenet/global_best_R.npy",
+                    drop_DC=False,
+                    Q_path="hashes/CORE-PHash/PDQ_redistribution.npy",
                 )
             elif self.hash_type == "phash":
                 self.evaluator = pHash(
@@ -83,7 +88,7 @@ class HashModel:
                     redistribute=True,
                     key=" ",
                     drop_DC=True,
-                    Q_path="../grid_search_results_v1/pHash_512_1000_noDC_imagenet/global_best_R.npy",
+                    Q_path="../hashes/CORE-PHash/pHash_redistribution.npy",
                 )
 
     def _to_uint8_hwc_rgb(self, image) -> np.ndarray:

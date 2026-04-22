@@ -5,14 +5,14 @@ import importlib.util
 import os
 import sys
 from typing import Any, Dict, Optional, Tuple
-from norms import l2_norm
+from .norms import l2_norm
 
 import cv2
 import cvxpy as cp
 import numpy as np
 import sys
 sys.path.append('../')
-from pdq_phash_wrapper import UnifiedHashWrapper, hamming_distance
+from hash_wrapper import UnifiedHashWrapper, hamming_distance
 
 
 # -------------------------------------------------------------------------
@@ -225,9 +225,20 @@ def run_dccp_attack(
         raise ValueError(f"Unsupported attack_mode={attack_mode}")
 
     image = np.asarray(source_image_tensor)
-    model_type = "solution" if hash_type.startswith('rd') else "basic"
-    hash_type = hash_type[2:] if hash_type.startswith('rd') else hash_type
-    hash_wrapper = UnifiedHashWrapper(method=hash_type, mode=model_type, Q_path=Q_path)
+    hash_type = str(hash_type).lower()
+
+    if hash_type.startswith("core"):
+        model_type = "core"
+        hash_method = hash_type[4:]
+    elif hash_type.startswith("rd"):
+        # Backward compatibility with older naming.
+        model_type = "core"
+        hash_method = hash_type[2:]
+    else:
+        model_type = "basic"
+        hash_method = hash_type
+
+    hash_wrapper = UnifiedHashWrapper(method=hash_method, mode=model_type, Q_path=Q_path)
 
     original_hash, _ = hash_wrapper.get_hash(image)
     image_low = hash_wrapper.engine.downsample(image)
@@ -268,6 +279,7 @@ def run_dccp_attack(
             raise ValueError("Collision attack requires target_image_tensor or reference_image_tensor.")
         target_image = np.asarray(target_image_tensor if target_image_tensor is not None else reference_image_tensor)
         target_hash, _ = hash_wrapper.get_hash(target_image)
+        original_target_distance = hamming_distance(target_hash, original_hash)
     else:
         target_hash = None
 
@@ -276,7 +288,9 @@ def run_dccp_attack(
     if attack_mode == "evasion":
         best_metric = -1
     else:
-        best_metric = float("inf")
+        # Use the unmodified source image as the collision baseline so we never
+        # accept a restart candidate that is already worse than the original.
+        best_metric = int(original_target_distance)
 
     best_candidate_low = image_low.copy()
 
@@ -321,7 +335,18 @@ def run_dccp_attack(
         }
 
     target_distance = hamming_distance(target_hash, final_hash)
-    source_distance = hamming_distance(original_hash, final_hash)
+    if target_distance > original_target_distance:
+        # The low-resolution candidate can look better during optimization but
+        # degrade after shape matching back to the full-resolution image. Fall
+        # back to the original source image rather than returning a regression.
+        final_img_result = image.copy()
+        final_hash = original_hash
+        target_distance = int(original_target_distance)
+        source_distance = 0
+        final_l2_full = 0.0
+        final_l2_processed = 0.0
+    else:
+        source_distance = hamming_distance(original_hash, final_hash)
     return {
         "adv_image": final_img_result,
         "best_distance": int(target_distance),

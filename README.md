@@ -47,7 +47,7 @@ binary_hash_array, coefficient_before_binarization = wrapper.get_hash(image)
 - `method`: Supported options are `['pdq', 'phash', 'certphash']`.
 - `mode`: Supported options are `['basic', 'core']`.
 - `key`: Optional key used to seed random redistribution.
-- `Q_path`: Path to a redistribution matrix or the pretrained CertPHash model.
+- `Q_path`: Path to a redistribution matrix for `phash`/`corephash`, or the pretrained CertPHash model for `certphash`.
 - `device`: Optional runtime device. If omitted, the wrappers prefer `cuda` when available, otherwise `cpu`.
 
 ### Output format
@@ -56,46 +56,6 @@ binary_hash_array, coefficient_before_binarization = wrapper.get_hash(image)
 
 - `binary_hash_array`: A NumPy array of `0/1` values.
 - `coefficient_before_binarization`: The coefficients before thresholding.
-
-## Optimize the redistribution matrix `R`
-
-We provide `train_R_grid_search.py` to optimize the redistribution matrix `R` for a selected classical hash. The script loads hash coefficients from training and validation images, performs grid search over the optimizer hyperparameters, and saves the best matrix according to validation performance.
-
-### Example usage
-
-```bash
-python train_R_grid_search.py \
-    --config /path/to/config.json \
-    --hash_type phash
-```
-
-```bash
-python train_R_grid_search.py \
-    --config /path/to/config.json \
-    --hash_type pdq
-```
-
-### Arguments
-
-- `--config`: Path to the config JSON file.
-- `--hash_type`: Hash type to optimize, such as `phash` or `pdq`.
-
-### Expected config structure
-
-`train_R_grid_search.py` expects the config JSON to include:
-
-- a hash-specific section such as `phash` or `pdq` with `redistribute`, `key`, `drop_DC`, and `topk_smallest_k`
-- a `data` section with `train_data_dir`, `train_max_images`, `test_data_dir`, and `test_max_images`
-- a `train` section with `device`, `init`, `verbose_every`, and `save_best_path`
-- a `train_params_by_img_size` section containing a `512x512` entry with at least `steps`
-
-### Outputs
-
-The script saves:
-
-- per-run best matrices under `grid_search_results_v1/best_R_run_<run_id>.npy`
-- the global best matrix under `grid_search_results_v1/global_best_R.npy`
-- the grid-search summary under `grid_search_results_v1/grid_search_summary.json`
 
 ## RQ1: Certified evasion and collision bounds
 
@@ -171,6 +131,7 @@ python rq3_run_adversarial_attacks.py \
     --attack_goal evasion \
     --reference_dir /path/to/reference_images \
     --nsfw_dir /path/to/nsfw_images \
+    --neutral_dir /path/to/neutral_images \
     --output_dir eval_results
 ```
 
@@ -181,6 +142,7 @@ python rq3_run_adversarial_attacks.py \
     --attack_goal collision \
     --reference_dir /path/to/reference_images \
     --nsfw_dir /path/to/nsfw_images \
+    --neutral_dir /path/to/neutral_images \
     --output_dir eval_results
 ```
 
@@ -191,10 +153,12 @@ python rq3_run_adversarial_attacks.py \
 - `--attack_goal`: Required. Choose `evasion` or `collision`.
 - `--reference_dir`: Directory containing the reference image set used to build the hash database.
 - `--nsfw_dir`: Directory containing NSFW images to attack and evaluate.
+- `--neutral_dir`: Directory containing neutral images to evaluate under the same attack setting.
 - `--output_dir`: Directory used to save the output CSV file.
-- `--output_csv`: Optional output CSV filename. If omitted, the script writes `<hash_type>_<attack_method>_<attack_goal>_min_hamming_eval.csv` into `output_dir`.
 
-`reference_dir` and `nsfw_dir` may contain images in nested subdirectories. For `corepdq`, make sure the redistribution matrix referenced in `rq3_run_adversarial_attacks.py` is available before running the evaluation.
+`reference_dir`, `nsfw_dir`, and `neutral_dir` may contain images in nested subdirectories. For `corepdq`, make sure the redistribution matrix referenced in `rq3_run_adversarial_attacks.py` is available before running the evaluation.
+
+If omitted, the output filename defaults to `<hash_type>_<attack_method>_<attack_goal>_min_distance.csv` inside `output_dir`.
 
 The output CSV records the image path, class label, attack method, attack goal, epsilon, minimum Hamming distance after attack, the closest reference image path after attack, and the pre-attack nearest-reference information used for comparison.
 
@@ -247,3 +211,35 @@ python rq4_measure_hash_bit_entropy.py \
 - `--dataset_dir`: Directory containing images. Nested subdirectories are supported.
 - `--output_file`: Optional output filename or path. If you pass only a filename, it is written under `results/`. If omitted, the default is `results/<hash_type>_bit_entropy.txt`.
 - `--device`: Optional runtime device passed to the classical hash wrapper.
+
+## RQ5: Sensitivity analysis for different `k`
+
+We provide `rq5_sensitivity_analysis_different_k.py` to train and evaluate a PDQ redistribution matrix while varying the objective parameter `k`, the number of smallest margins used in the optimization objective. The script loads a single set of training hyperparameters from a config file, trains one model run, and reports the final and best validation statistics.
+
+This script is PDQ-only. It does not perform grid search and does not accept a hash-type argument.
+
+### Example usage
+
+```bash
+python rq5_sensitivity_analysis_different_k.py \
+    --config hashes/CORE-PHash/PDQ_config.json \
+    --k 90
+```
+
+### Arguments
+
+- `--config`: Path to the config JSON file.
+- `--k`: Number of smallest margins used in the objective.
+
+### Expected config structure
+
+`rq5_sensitivity_analysis_different_k.py` expects the config JSON to include:
+
+- a `pdq` section with `key` and `drop_DC`
+- a `data` section with `train_data_dir`, `train_max_images`, `test_data_dir`, and `test_max_images`
+- a `train` section with `device`, `init`, `verbose_every`, and `save_best_path`
+- a `train_params_by_img_size` section containing a `512x512` entry with `steps`, `lr`, `tau_rank`, and `tau_select`
+
+### Outputs
+
+The script saves the best learned redistribution matrix to the configured `save_best_path` and prints training and validation metrics for both the final iterate and the best validation-selected matrix.
