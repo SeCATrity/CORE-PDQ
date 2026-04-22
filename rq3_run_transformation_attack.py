@@ -219,7 +219,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output_dir",
         type=str,
-        default="eval_results",
+        default="results/RQ3/transformation",
         help="Directory to save output CSV files",
     )
 

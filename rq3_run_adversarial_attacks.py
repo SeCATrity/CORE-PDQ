@@ -486,7 +486,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output_dir",
         type=str,
-        default="results",
+        default="results/RQ3/adversarial",
         help="Directory to save output CSV files",
     )
     args = parser.parse_args()
