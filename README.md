@@ -88,7 +88,9 @@ python rq1_certified_bound.py \
 - The script intentionally resizes images to `256x256` before hashing so every bound is measured on the same fixed pipeline.
 - `rq1_evasion_bound.py` and `rq1_collision_bound.py` are deprecated entry points. Use `rq1_certified_bound.py` directly.
 
-## RQ3: NSFW detection under image transformations
+## RQ3: NSFW detection under image transformations and Adversarial attacks
+
+### Image transformations
 
 We provide `rq3_run_transformation_attack.py` to evaluate RQ3 by matching neutral images and transformed NSFW images against a reference hash database. The script applies JPEG compression, brightness adjustment, contrast adjustment, Gaussian noise, Gaussian blur, rotation, and center cropping to the NSFW set, while evaluating the neutral set without transformations.
 
@@ -116,6 +118,8 @@ python rq3_run_transformation_attack.py \
 `reference_dir`, `nsfw_dir`, and `neutral_dir` should each directly contain image files rather than nested subfolders. For `corepdq` and `corephash`, make sure the redistribution matrices referenced in `rq3_run_transformation_attack.py` are available before running the evaluation.
 
 The output CSV records the image path, class label, transformation type, transformation intensity, minimum Hamming distance, and the closest reference image path for each evaluated sample.
+
+### Adversarial Attacks
 
 We also provide `rq3_run_adversarial_attacks.py` to evaluate RQ3 under adversarial attacks on the NSFW set. This script attacks each NSFW image and then compares the attacked image digest against the reference database.
 
