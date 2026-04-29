@@ -5,6 +5,7 @@ This repository contains the **CORE-PHash** artifact and the scripts used to eva
 The datasets used in our experiments can be downloaded here:
 
 - COCO: [Dropbox download](https://www.dropbox.com/scl/fi/nzufmhxpxz0iegbgu0b73/COCO_dataset.zip?rlkey=miczsd2rszi7411owj359ly4w&st=y0vf34eb&dl=0)
+- ImageNet: [Dropbox download](https://www.dropbox.com/scl/fi/ikdwpnu4nre6k4wmv3ldu/ImageNet_dataset.zip?rlkey=ha8ksdvu6om6spcepoz5ft6br&st=945e6qol&dl=0)
 
 ## Environment setup
 
