@@ -17,6 +17,12 @@ The pinned `torch`, `torchvision`, and `torchaudio` versions in `requirements.tx
 
 If you plan to run `hybridhash`, download the pretrained model weights from [Dropbox](https://www.dropbox.com/scl/fi/f027fbrwi9p8e3btwun97/jx_nest_base-8bc41011.pth?rlkey=gn9e6xdekdv2gpr6fhr5nttt8&st=f8yh84o0&dl=0) and put the downloaded file under `hashes/`. The `hybridhash` loader expects that exact filename and location.
 
+## Figure reproduction
+
+We provide all reported experiment outputs under `results/`.
+
+To reproduce the paper figures from these saved outputs, use `visualization.ipynb`, which contains the code used to visualize the results.
+
 ## Unified hash wrappers
 
 We provide a unified hash wrapper `UnifiedHashWrapper` for DCT-based perceptual hashing methods, including **CertPHash**, in `hash_wrapper.py`.
