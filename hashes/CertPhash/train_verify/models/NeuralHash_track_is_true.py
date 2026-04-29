@@ -9,7 +9,7 @@ import importlib
 
 
 class Conv2dDynamicSamePadding(nn.Conv2d):
-    """Taken from https://github.com/lukemelas/EfficientNet-PyTorch/blob/7e8b0d312162f335785fb5dcfa1df29a75a1783a/efficientnet_pytorch/utils.py#L215"""
+  
     def __init__(self,
                  in_channels,
                  out_channels,

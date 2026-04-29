@@ -1,4 +1,3 @@
-# Ref: https://worksheets.codalab.org/rest/bundles/0x3f614472f4a14393b3d85d5568114591/contents/blob/precompute_lm_scores.py
 
 """Precompute language model scores."""
 import argparse

@@ -7,7 +7,6 @@
 # History:
 # 2001-10-20 fl   Created
 # 2001-10-23 fl   Added autocontrast operator
-# 2001-12-18 fl   Added Kevin's fit operator
 # 2004-03-14 fl   Fixed potential division by zero in equalize
 # 2005-05-05 fl   Fixed equalize for low number of values
 #
@@ -415,7 +414,7 @@ def fit(image, size, method=Image.Resampling.BICUBIC, bleed=0.0, centering=(0.5,
     Returns a resized and cropped version of the image, cropped to the
     requested aspect ratio and size.
 
-    This function was contributed by Kevin Cazabon.
+  
 
     :param image: The image to resize and crop.
     :param size: The requested output size in pixels, given as a
@@ -439,9 +438,7 @@ def fit(image, size, method=Image.Resampling.BICUBIC, bleed=0.0, centering=(0.5,
     :return: An image.
     """
 
-    # by Kevin Cazabon, Feb 17/2000
-    # kevin@cazabon.com
-    # https://www.cazabon.com
+  
 
     # ensure centering is mutable
     centering = list(centering)

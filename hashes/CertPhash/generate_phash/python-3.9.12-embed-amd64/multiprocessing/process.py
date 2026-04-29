@@ -1,11 +1,4 @@
-#
-# Module providing the `Process` class which emulates `threading.Thread`
-#
-# multiprocessing/process.py
-#
-# Copyright (c) 2006-2008, R Oudkerk
-# Licensed to PSF under a Contributor Agreement.
-#
+
 
 __all__ = ['BaseProcess', 'current_process', 'active_children',
            'parent_process']

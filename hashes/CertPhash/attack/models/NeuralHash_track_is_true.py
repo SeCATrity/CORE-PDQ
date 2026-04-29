@@ -10,8 +10,7 @@ import math
 
 
 class Conv2dDynamicSamePadding(nn.Conv2d):
-    """Taken from https://github.com/lukemelas/EfficientNet-PyTorch/blob/7e8b0d312162f335785fb5dcfa1df29a75a1783a/efficientnet_pytorch/utils.py#L215"""
-
+   
     def __init__(self,
                  in_channels,
                  out_channels,
@@ -30,7 +29,7 @@ class Conv2dDynamicSamePadding(nn.Conv2d):
         kh, kw = self.weight.size()[-2:]
         sh, sw = self.stride
         oh, ow = math.ceil(ih / sh), math.ceil(iw / sw)
-        # Formula: https://github.com/onnx/onnx/blob/master/docs/Operators.md#averagepool
+       
         pad_h = max((oh - 1) * self.stride[0] +
                     (kh - 1) * self.dilation[0] + 1 - ih, 0)
         pad_w = max((ow - 1) * self.stride[1] +

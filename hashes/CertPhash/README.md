@@ -313,27 +313,3 @@ python benign0_func_check.py --dataset='nsfw' --target='photodna_nn_cert_ep1' --
 python benign0_func_AUC.py --dataset='nsfw' --target='photodna_nn_cert_ep1'
 ```
 
-
-## Citation
-Please don't forget to cite us if you find our code helpful!
-
-```
-@inproceedings{yang2024certphash,
-      title={CertPHash: Towards Certified Perceptual Hashing via Robust Training},
-      author={Yuchen Yang and Qichang Liu and Christopher Brix and Huan Zhang and Yinzhi Cao},
-      year={2025},
-      booktitle = {Proceedings of the USENIX Security Symposium (Usenix)}
-}
-```
-
-
-## Implementation Credits
-Some of our implementations are built upon other repositories. We sincerely appreciate their contributions, and acknowledge these sources below. 
-- AppleNeuralHash2ONNX: https://github.com/AsuharietYgvar/AppleNeuralHash2ONNX
-- PyPhotoDNA: https://github.com/jankais3r/pyPhotoDNA
-- PDQHash: https://github.com/faustomorales/pdqhash-python
-- Learning to Break Deep Perceptual Hashing: https://github.com/ml-research/Learning-to-Break-Deep-Perceptual-Hashing
-- Fast Certified Robust Training: https://github.com/shizhouxing/Fast-Certified-Robust-Training
-- Auto-LiRPA: https://github.com/Verified-Intelligence/auto_LiRPA
-- Alpha-beta-CROWN: https://github.com/Verified-Intelligence/alpha-beta-CROWN
-- Ribosome: https://github.com/anishathalye/ribosome?tab=readme-ov-file

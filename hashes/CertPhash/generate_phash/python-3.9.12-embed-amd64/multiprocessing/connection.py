@@ -1,11 +1,3 @@
-#
-# A higher level module for using sockets (or Windows named pipes)
-#
-# multiprocessing/connection.py
-#
-# Copyright (c) 2006-2008, R Oudkerk
-# Licensed to PSF under a Contributor Agreement.
-#
 
 __all__ = [ 'Client', 'Listener', 'Pipe', 'wait' ]
 
@@ -564,7 +556,7 @@ else:
             address, access, 0, _winapi.NULL, _winapi.OPEN_EXISTING,
             _winapi.FILE_FLAG_OVERLAPPED, _winapi.NULL
             )
-        # Wine-specific patch as recommended by http://muzso.hu/2010/10/28/running-multiprocessing-python-code-in-wine
+       
         try:
             _winapi.SetNamedPipeHandleState(
                 h2, _winapi.PIPE_READMODE_MESSAGE, None, None

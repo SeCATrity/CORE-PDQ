@@ -1,12 +1,11 @@
 
-import sys
+from pathlib import Path
 from onnx2pytorch import ConvertModel
 import torch
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 # from NeuralHash_track_is_true import NeuralHash_track_is_true
-sys.path.insert(0,'/code')
 
 
 import onnx
@@ -15,7 +14,7 @@ import onnx
 # import tf2onnx
 
 class Conv2dDynamicSamePadding(nn.Conv2d):
-    """Taken from https://github.com/lukemelas/EfficientNet-PyTorch/blob/7e8b0d312162f335785fb5dcfa1df29a75a1783a/efficientnet_pytorch/utils.py#L215"""
+    
     def __init__(self,
                  in_channels,
                  out_channels,
@@ -467,14 +466,15 @@ class NeuralHash(nn.Module):
         x = nn.Flatten()(x)
         return x
 
-onnx_model = onnx.load('/home/yuchen/code/verified_phash/attack/models/hash_360.onnx')
+MODELS_DIR = Path(__file__).resolve().parents[1] / 'models'
+onnx_model = onnx.load(str(MODELS_DIR / 'hash_360.onnx'))
 # result = onnx.checker.check_model(onnx_model)
 # tf_rep = prepare(onnx_model)
-# tf_rep.export_graph('/home/yuchen/code/verified_phash/attack/models/tf_model')
+# tf_rep.export_graph(MODELS_DIR / 'tf_model')
 
 
-# model = "/home/yuchen/code/verified_phash/attack/models/tf_model/saved_model.pb"
-# output_path = "/home/yuchen/code/verified_phash/attack/models/new_model.onnx"
+# model = MODELS_DIR / 'tf_model' / 'saved_model.pb'
+# output_path = MODELS_DIR / 'new_model.onnx'
 # model_proto, _ = tf2onnx.convert.from_keras(model, output_path=output_path)
 
 
@@ -482,4 +482,5 @@ onnx_model = onnx.load('/home/yuchen/code/verified_phash/attack/models/hash_360.
 
 
 pytorch_model = NeuralHash(onnx_model)
-torch.save(pytorch_model.state_dict(), '/home/yuchen/code/verified_phash/attack/models/hash_360.pth')
+MODELS_DIR.mkdir(parents=True, exist_ok=True)
+torch.save(pytorch_model.state_dict(), str(MODELS_DIR / 'hash_360.pth'))

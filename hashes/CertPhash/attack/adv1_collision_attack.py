@@ -189,7 +189,7 @@ def main():
     parser.add_argument('--data', type=str,
                         default='coco', choices=['coco', 'mnist', 'nsfw'])
     parser.add_argument('--model_path', type=str,
-                        default='/home/yuchen/code/verified_phash/train_verify/64_ep1_resv5_l1_aug2/ckpt_best.pth', help='path of model weight')
+                        default=os.path.join('..', 'train_verify', '64_ep1_resv5_l1_aug2', 'ckpt_best.pth'), help='path of model weight')
     parser.add_argument('--learning_rate', dest='learning_rate', default=1e-3,
                         type=float, help='step size of PGD optimization step')
     parser.add_argument('--optimizer', dest='optimizer', default='Adam',

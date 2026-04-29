@@ -1609,8 +1609,7 @@ def _save(im, fp, filename):
         except Exception:
             pass  # might not be an IFD. Might not have populated type
 
-    # additions written by Greg Couch, gregc@cgl.ucsf.edu
-    # inspired by image-sig posting from Kevin Cazabon, kcazabon@home.com
+  
     if hasattr(im, "tag_v2"):
         # preserve tags from original TIFF image file
         for key in (

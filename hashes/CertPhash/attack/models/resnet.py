@@ -1,7 +1,4 @@
-'''
-ResNet used in https://arxiv.org/pdf/1805.12514.pdf
-https://github.com/locuslab/convex_adversarial/blob/0d11e671ad9318745a2439afce513c82dc6bf5ce/examples/problems.py
-'''
+
 import torch
 import torch.nn as nn
 import math

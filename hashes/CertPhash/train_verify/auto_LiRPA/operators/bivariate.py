@@ -33,9 +33,7 @@ class MulHelper:
             return alpha_l, beta_l, gamma_l, alpha_u, beta_u, gamma_u
         else:
             assert isinstance(r_l, Tensor) and isinstance(r_u, Tensor)
-            # TODO (for zhouxing/qirui): this function may benefit from JIT,
-            # because it has many element-wise operation which can be fused.
-            # Need to benchmark and see performance.
+            
             alpha_l = (y_l - y_u) * r_l + y_u
             beta_l = (x_l - x_u) * r_l + x_u
             gamma_l = (y_u * x_u - y_l * x_l) * r_l - y_u * x_u

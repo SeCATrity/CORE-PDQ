@@ -1,23 +1,9 @@
-# Based on Code of Asuhariet Ygvar, added various modifications
-#
-# Copyright 2021 Asuhariet Ygvar
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express
-# or implied. See the License for the specific language governing
-# permissions and limitations under the License.
 
 import sys
+from pathlib import Path
 
 # sys.path.insert(0,'/code')
-sys.path.insert(0,'/home/yuchen/code/verified_phash/attack/')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import argparse
 import os
@@ -66,8 +52,9 @@ def main():
         description='Perform neural collision attack.')
     parser.add_argument('--source', dest='source', type=str,
                         default='data/imagenet_test', help='image folder to compute hashes for')
+    default_model = Path(__file__).resolve().parents[3] / 'train_verify' / 'saved_models' / 'nsfw_photodna_ep1' / 'ckpt_best.pth'
     parser.add_argument('--model', dest='model', type=str,
-                        default='/home/yuchen/code/verified_phash/train_verify/saved_models/nsfw_photodna_ep1/ckpt_best.pth')
+                        default=str(default_model))
     parser.add_argument('--data', dest='data', type=str,
                         default='coco', choices=['coco','mnist', 'nsfw'])
     parser.add_argument('--phash', dest='target', type=str,

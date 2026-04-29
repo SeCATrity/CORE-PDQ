@@ -9,7 +9,7 @@ import math
 
 
 class Conv2dDynamicSamePadding(nn.Conv2d):
-    """Taken from https://github.com/lukemelas/EfficientNet-PyTorch/blob/7e8b0d312162f335785fb5dcfa1df29a75a1783a/efficientnet_pytorch/utils.py#L215"""
+   
     def __init__(self,
                  in_channels,
                  out_channels,
@@ -48,7 +48,8 @@ class CustomActivation(nn.Module):
 
 
 class NeuralHash(nn.Module):
-    onnx_path = '/home/yuchen/code/verified_phash/attack/models/model.onnx'
+    onnx_path = os.path.abspath(os.path.join(
+        os.path.dirname(__file__), '..', '..', 'attack', 'models', 'model.onnx'))
     def __init__(self, in_ch=3,in_dim=32,tmp_model=onnx_path):
         super(NeuralHash, self).__init__()
         self.layers = []

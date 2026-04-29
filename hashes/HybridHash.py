@@ -1,18 +1,3 @@
-""" Nested Transformer (NesT) in PyTorch
-A PyTorch implement of Aggregating Nested Transformers as described in:
-'Aggregating Nested Transformers'
-    - https://arxiv.org/abs/2105.12723
-The official Jax code is released and available at https://github.com/google-research/nested-transformer. The weights
-have been converted with convert/convert_nest_flax.py
-Acknowledgments:
-* The paper authors for sharing their research, code, and model weights
-* Ross Wightman's existing code off which I based this
-Copyright 2021 Alexander Soare
-
-Pre-training model parameters(weights from official Google JAX impl)
-    'jx_nest_base': _cfg(
-        url='https://github.com/rwightman/pytorch-image-models/releases/download/v0.1-vt3p-weights/jx_nest_base-8bc41011.pth'),
-"""
 
 import collections.abc
 import logging
@@ -41,7 +26,6 @@ def named_apply(fn: Callable, module: nn.Module, name='', depth_first=True, incl
         fn(module=module, name=name)
     return module
 
-# 最后一个交互模块放在了hash层里，稍微有些变动
 # The last interaction module is placed in the hash layer with slight changes
 class HashLayer(nn.Module):
     def __init__(self, config, hash_bit):
@@ -50,7 +34,7 @@ class HashLayer(nn.Module):
         self.convS1 = nn.Conv2d(config, config, (1, 3), padding=(0, 1))
         self.convS2 = nn.Conv2d(config, config, (3, 1), padding=(1, 0))
         #
-        # 不同的池化核大小可得到不同数量的BTs
+    
         # Different pooling kernel sizes yield different numbers of BTs
         # self.pool_glo = create_pool2d('avg', kernel_size=7, stride=7, padding=0)
         # self.global_attention = Interactive_Attention(config, num_heads=8, seq_length=4)
@@ -172,7 +156,6 @@ class Interactive_Attention(nn.Module):
 
         B, H, W, C = x.permute(0, 2, 3, 1).shape
         x = x.reshape(B,H*W,C)
-        # 添加位置信息
         x = x + self.pos_embed_glo
         # result of next line is (qkv, B, num (H)eads, T, N, (C')hannels per head)
         qkv = self.qkv(x).reshape(B, H*W, 3, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)

@@ -6,7 +6,6 @@ import math
 
 
 def ssim_loss(orig_image, optim_image, window_size=11, channel=3):
-    # Source: https://github.com/Po-Hsun-Su/pytorch-ssim
     if torch.all(torch.eq(orig_image, optim_image)):
         return torch.tensor(0.0)
 

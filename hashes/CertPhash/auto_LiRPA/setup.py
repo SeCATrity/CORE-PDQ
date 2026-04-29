@@ -37,7 +37,6 @@ setup(
     long_description_content_type='text/markdown',
     url='https://github.com/Verified-Intelligence/auto_LiRPA',
     author='α,β-CROWN Team',
-    author_email='huan@huan-zhang.com, xiangru4@illinois.edu',
     packages=find_packages(),
     install_requires=[
         f'torch>={pytorch_version_l},<{pytorch_version_u}',

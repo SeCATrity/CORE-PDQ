@@ -107,10 +107,6 @@ class StanfordDogs(ImageFolder):
         return True
 
     def _check_folder_integrity(self, folder_name, md5):
-        """
-        Inspired by https://stackoverflow.com/a/24937710. Special thanks to
-        Andy <https://stackoverflow.com/users/189134/andy>.
-        """
         md5sum = hashlib.md5()
         if not os.path.exists(folder_name):
             return False

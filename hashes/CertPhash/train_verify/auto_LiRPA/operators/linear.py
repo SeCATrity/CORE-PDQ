@@ -423,8 +423,7 @@ class BoundLinear(BoundOptimizableActivation):
         # beta_u has size (batch, spec, output, input)
         # uA_y is for weight matrix, with parameter size (output, input)
         # uA_y has size (batch, spec, output, input). This is an element-wise multiplication.
-        # TODO (for zhouxing/qirui): generalize multiply_by_A_signs() to calculate A_x,
-        # so last_A_pos and last_A_neg are not needed. This saves memory.
+       
         A_y, _ = multiply_by_A_signs(last_A.unsqueeze(-1), beta_pos, beta_neg, None, None)
         if len(dim_y) != 0:
             A_y = torch.sum(A_y, dim=dim_y)
