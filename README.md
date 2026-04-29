@@ -61,7 +61,7 @@ binary_hash_array, coefficient_before_binarization = wrapper.get_hash(image)
 
 We provide `rq1_certified_bound.py` to measure certified evasion bounds or certified collision bounds for the classical hashes `phash`, `rdphash`, `pdq`, and `rdpdq`.
 
-The script uses a unified CLI and switches between evasion and collision mode through `--bound_type`.
+The script uses a unified CLI and switches between evasion and collision mode through `--bound_type`. The bundled `rdphash` and `rdpdq` configurations use the redistribution matrices under `hashes/CORE-PHash/`.
 
 ### Example usage
 
@@ -82,28 +82,32 @@ python rq1_certified_bound.py \
 - `--image_dir`: Directory containing evaluation images. The default is `../../diffusion/dataset_COCO/imagenet_val/`.
 - `--output_csv`: Optional CSV path. If omitted, the script writes `results/evasion_bounds.csv` or `results/collision_bounds.csv`.
 - `--max_images`: Optional cap on the number of sorted images used in the evaluation.
+- `--rdpdq_threshold`: Optional threshold override for the redistributed PDQ scheme.
+- `--rdpdq_q_path`: Optional redistribution `.npy` path override for the redistributed PDQ scheme.
 
 ### Notes
 
 - The script intentionally resizes images to `256x256` before hashing so every bound is measured on the same fixed pipeline.
-- `rq1_evasion_bound.py` and `rq1_collision_bound.py` are deprecated entry points. Use `rq1_certified_bound.py` directly.
+- Images are sorted before evaluation, and `--max_images` truncates that sorted list.
 
-## RQ3: NSFW detection under image transformations and Adversarial attacks
+## RQ3: Transformation utility, efficiency, and entropy
 
-### Image transformations
+### Transformation utility
 
-We provide `rq3_run_transformation_attack.py` to evaluate RQ3 by matching neutral images and transformed NSFW images against a reference hash database. The script applies JPEG compression, brightness adjustment, contrast adjustment, Gaussian noise, Gaussian blur, rotation, and center cropping to the NSFW set, while evaluating the neutral set without transformations.
+We provide `rq3_ransformation_utility.py` to evaluate clean query images and their transformed variants against a reference hash database. For each query image, the script computes:
 
-The dataset used for this RQ3 evaluation is available here: [RQ3 dataset](https://drive.google.com/drive/folders/18XnAbbLDecRS7oU2jQ8XPyCcbJ9XMFy2?usp=sharing).
+- a positive distance between the clean digest and a set containing the transformed digest
+- a negative distance between the clean digest and the reference database
+
+The script applies JPEG compression, brightness adjustment, contrast adjustment, Gaussian noise, Gaussian blur, rotation, and center cropping to each query image.
 
 ### Example usage
 
 ```bash
-python rq3_run_transformation_attack.py \
+python rq3_ransformation_utility.py \
     --hash_type pdq \
     --reference_dir /path/to/reference_images \
-    --nsfw_dir /path/to/nsfw_images \
-    --neutral_dir /path/to/neutral_images \
+    --query_dir /path/to/query_images \
     --output_dir eval_results
 ```
 
@@ -111,71 +115,23 @@ python rq3_run_transformation_attack.py \
 
 - `--hash_type`: Supported options are `['pdq', 'phash', 'certphash', 'corepdq', 'corephash', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
 - `--reference_dir`: Directory containing the reference image set used to build the hash database.
-- `--nsfw_dir`: Directory containing NSFW images to evaluate under image transformations.
-- `--neutral_dir`: Directory containing neutral images to evaluate without transformations.
-- `--output_dir`: Directory used to save the output CSV file. The script writes `<hash_type>_min_hamming_eval.csv` into this folder.
+- `--query_dir`: Directory containing the query images to transform and evaluate.
+- `--output_dir`: Directory used to save the output CSV file. The script writes `<hash_type>_positive_negative_eval.csv` into this folder.
 
-`reference_dir`, `nsfw_dir`, and `neutral_dir` should each directly contain image files rather than nested subfolders. For `corepdq` and `corephash`, make sure the redistribution matrices referenced in `rq3_run_transformation_attack.py` are available before running the evaluation.
+`reference_dir` and `query_dir` should directly contain image files rather than nested subfolders. The script evaluates the first 100 sorted query images. For `corepdq` and `corephash`, make sure the redistribution matrices referenced in `rq3_ransformation_utility.py` are available before running the evaluation.
 
-The output CSV records the image path, class label, transformation type, transformation intensity, minimum Hamming distance, and the closest reference image path for each evaluated sample.
+The output CSV records the image path, transformation type, transformation intensity, positive distance, negative distance, and the closest negative-reference image path for each evaluated sample.
 
-### Adversarial Attacks
+### Runtime and memory efficiency
 
-We also provide `rq3_run_adversarial_attacks.py` to evaluate RQ3 under adversarial attacks on the NSFW set. This script attacks each NSFW image and then compares the attacked image digest against the reference database.
-
-- In `evasion` mode, the script launches the chosen attack on each NSFW image and records the minimum Hamming distance between the attacked digest and the reference-set digests.
-- In `collision` mode, the script first finds the closest reference digest for each NSFW image, then launches the collision attack toward that reference image, and finally records the minimum Hamming distance between the attacked digest and the reference-set digests.
-
-### Example usage
-
-```bash
-python rq3_run_adversarial_attacks.py \
-    --hash_type pdq \
-    --attack_method nes \
-    --attack_goal evasion \
-    --reference_dir /path/to/reference_images \
-    --nsfw_dir /path/to/nsfw_images \
-    --neutral_dir /path/to/neutral_images \
-    --output_dir eval_results
-```
-
-```bash
-python rq3_run_adversarial_attacks.py \
-    --hash_type corepdq \
-    --attack_method pgd \
-    --attack_goal collision \
-    --reference_dir /path/to/reference_images \
-    --nsfw_dir /path/to/nsfw_images \
-    --neutral_dir /path/to/neutral_images \
-    --output_dir eval_results
-```
-
-### Arguments
-
-- `--hash_type`: Supported options are `['pdq', 'corepdq', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
-- `--attack_method`: Supported options are `['pgd', 'nes', 'squint', 'dccp']`.
-- `--attack_goal`: Required. Choose `evasion` or `collision`.
-- `--reference_dir`: Directory containing the reference image set used to build the hash database.
-- `--nsfw_dir`: Directory containing NSFW images to attack and evaluate.
-- `--neutral_dir`: Directory containing neutral images to evaluate under the same attack setting.
-- `--output_dir`: Directory used to save the output CSV file.
-
-`reference_dir`, `nsfw_dir`, and `neutral_dir` may contain images in nested subdirectories. For `corepdq`, make sure the redistribution matrix referenced in `rq3_run_adversarial_attacks.py` is available before running the evaluation.
-
-If omitted, the output filename defaults to `<hash_type>_<attack_method>_<attack_goal>_min_distance.csv` inside `output_dir`.
-
-The output CSV records the image path, class label, attack method, attack goal, epsilon, minimum Hamming distance after attack, the closest reference image path after attack, and the pre-attack nearest-reference information used for comparison.
-
-## RQ4: Hash runtime and memory efficiency
-
-We provide `rq4_measure_hash_efficiency.py` for command-line benchmarking. The script appends results to a text file. It excludes dataset file loading from the timed section. For `pdq`, `phash`, `corepdq`, `corephash`, and `certphash`, it measures the full classical hash pipeline from preloaded RGB arrays, including low-resolution preprocessing and digest computation. For deep hashes, it measures the hash computation from preloaded RGB arrays.
+We provide `rq3_measure_hash_efficiency.py` for command-line benchmarking. The script excludes dataset file loading from the timed section and appends one result line per device to the output text file. For classical hashes, it measures the full hash pipeline from preloaded RGB arrays. For deep hashes, it measures hash computation from preloaded RGB arrays.
 
 By default, it benchmarks both `cpu` and `cuda` when CUDA is available. If the dataset contains more than 100 images, the script benchmarks a deterministic 100-image subset.
 
 ### Example usage
 
 ```bash
-python rq4_measure_hash_efficiency.py \
+python rq3_measure_hash_efficiency.py \
     --hash_type dinohash \
     --dataset_dir /path/to/images \
     --output_file hash_efficiency_results.txt
@@ -188,22 +144,22 @@ python rq4_measure_hash_efficiency.py \
 - `--output_file`: Text log file to append benchmark results to. Default is `hash_efficiency_results.txt`.
 - `--devices`: Optional device list such as `--devices cpu cuda`. If omitted, the script uses `cpu` and adds `cuda` automatically when available.
 
-## RQ4: Averaged per-bit entropy
+### Averaged per-bit entropy
 
-We provide `rq4_measure_hash_bit_entropy.py` to measure the entropy of each bit position over a dataset of images. The script loads every image recursively, computes the binary digest for the selected classical hash, estimates the Bernoulli entropy at each bit position, and writes the per-bit entropies as a single comma-separated row into a `.txt` file.
+We provide `rq3_measure_hash_bit_entropy.py` to measure the entropy of each bit position over a dataset of images. The script loads every image recursively, computes the binary digest for the selected classical hash, estimates the Bernoulli entropy at each bit position, and writes the per-bit entropies as a single comma-separated row into a `.txt` file.
 
 By default, the output file is saved under `results/<hash_type>_bit_entropy.txt`. If the `results/` folder does not exist, the script creates it automatically.
 
 ### Example usage
 
 ```bash
-python rq4_measure_hash_bit_entropy.py \
+python rq3_measure_hash_bit_entropy.py \
     --hash_type phash \
     --dataset_dir /path/to/images
 ```
 
 ```bash
-python rq4_measure_hash_bit_entropy.py \
+python rq3_measure_hash_bit_entropy.py \
     --hash_type corephash \
     --dataset_dir /path/to/images \
     --output_file my_corephash_entropy.txt
@@ -214,30 +170,32 @@ python rq4_measure_hash_bit_entropy.py \
 - `--hash_type`: Supported options are `['pdq', 'phash', 'certphash', 'corepdq', 'corephash']`.
 - `--dataset_dir`: Directory containing images. Nested subdirectories are supported.
 - `--output_file`: Optional output filename or path. If you pass only a filename, it is written under `results/`. If omitted, the default is `results/<hash_type>_bit_entropy.txt`.
-- `--device`: Optional runtime device passed to the classical hash wrapper.
+- `--device`: Runtime device passed to the classical hash wrapper. The default is `cuda`.
 
 ## RQ5: Sensitivity analysis for different `k`
 
-We provide `rq5_sensitivity_analysis_different_k.py` to train and evaluate a PDQ redistribution matrix while varying the objective parameter `k`, the number of smallest margins used in the optimization objective. The script loads a single set of training hyperparameters from a config file, trains one model run, and reports the final and best validation statistics.
+We provide `rq4_sensitivity_analysis_different_k.py` to train and evaluate a PDQ redistribution matrix while varying the objective parameter `k`, the number of smallest margins used in the optimization objective. After selecting the best matrix on the validation set, the script also runs the saved matrix through the utility evaluation pipeline and reports the resulting AUC, EER, and matching threshold at EER.
 
 This script is PDQ-only. It does not perform grid search and does not accept a hash-type argument.
 
 ### Example usage
 
 ```bash
-python rq5_sensitivity_analysis_different_k.py \
-    --config hashes/CORE-PHash/PDQ_config.json \
-    --k 90
+python rq4_sensitivity_analysis_different_k.py \
+    --config hashes/CORE-PHash/PDQ_optimal_config.json \
+    --k 90 \
+    --image_dir /path/to/eval_images
 ```
 
 ### Arguments
 
 - `--config`: Path to the config JSON file.
 - `--k`: Number of smallest margins used in the objective.
+- `--image_dir`: Optional directory used for the post-training utility and EER evaluation. If omitted, the script uses `data.test_data_dir` from the config.
 
 ### Expected config structure
 
-`rq5_sensitivity_analysis_different_k.py` expects the config JSON to include:
+`rq4_sensitivity_analysis_different_k.py` expects the config JSON to include:
 
 - a `pdq` section with `key` and `drop_DC`
 - a `data` section with `train_data_dir`, `train_max_images`, `test_data_dir`, and `test_max_images`
@@ -246,4 +204,21 @@ python rq5_sensitivity_analysis_different_k.py \
 
 ### Outputs
 
-The script saves the best learned redistribution matrix to the configured `save_best_path` and prints training and validation metrics for both the final iterate and the best validation-selected matrix.
+The script saves the best learned redistribution matrix under `results/RQ5/optimal_R_k_<k>.npy` and prints:
+
+- training and validation metrics for both the final iterate and the best validation-selected matrix
+- utility evaluation statistics for the saved best matrix, including AUC, EER, and `matching_threshold_at_EER`
+
+### Using the learned matrix for certified bounds
+
+To compute certified bounds for the learned redistributed PDQ model, take the printed `matching_threshold_at_EER` value and the saved optimized matrix path, then pass them to `rq1_certified_bound.py` through `--rdpdq_threshold` and `--rdpdq_q_path`.
+
+```bash
+python rq1_certified_bound.py \
+    --bound_type evasion \
+    --image_dir /path/to/images \
+    --rdpdq_threshold <matching_threshold_at_EER> \
+    --rdpdq_q_path results/RQ5/optimal_R_k_<k>.npy
+```
+
+You can use the same `--rdpdq_threshold` and `--rdpdq_q_path` arguments with `--bound_type collision` as well.

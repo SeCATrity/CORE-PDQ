@@ -12,7 +12,7 @@ from attack_utils.transformations import *
 
 
 DCCP_Q_PATH = {
-    "corepdq": "hashes/CORE-PHash/PDQ_redistribution.npy",
+    "corepdq": "results/RQ5/optimal_R_k_120.npy",
     "corephash": "hashes/CORE-PHash/pHash_redistribution.npy",
     "pdq": None,
     "phash": None,
@@ -57,10 +57,10 @@ def get_manipulations():
     manipulations.append(("jpeg", compress_image, list(range(100, 0, -10))))
     manipulations.append(("brightness", adjust_brightness, list(np.arange(1, 2, 0.2))))
     manipulations.append(("contrast", adjust_contrast, list(np.arange(1, 2, 0.2))))
-    manipulations.append(("noise", add_gaussian_noise, list(range(0, 100, 10))))
+    manipulations.append(("noise", add_gaussian_noise, list(range(0, 50, 10))))
     manipulations.append(("gaus_blur", apply_gaussian_blur, list(np.arange(1, 2, 0.2))))
-    manipulations.append(("rotate", rotate, list(range(0, 50, 5))))
-    manipulations.append(("crop", center_crop, list(np.arange(1, 0, -0.1))))
+    manipulations.append(("rotate", rotate, list(range(0, 6, 1))))
+    manipulations.append(("crop", center_crop, list(np.arange(1, 0.8, -0.05))))
 
     return manipulations
 
@@ -92,7 +92,7 @@ def build_hash_function(hash_type):
             img_array = np.array(pil_img)
             digest, _ = wrapper.get_hash(img_array)
             return to_binary_digest_array(digest)
-
+            
         return get_digest
 
     else:
@@ -138,59 +138,62 @@ def find_min_hamming_distance(query_digest, reference_database):
     return min_dist, closest_ref_path
 
 
-def evaluate_neutral_set(test_paths, reference_database, get_digest, csv_writer):
+def find_min_hamming_distance_to_digest_set(query_digest, candidate_digests):
     """
-    For neutral images, do not apply manipulations.
-    Just hash the original image once and match to the reference database.
+    Return the minimum Hamming distance between a query digest and a list of
+    candidate digests.
     """
-    total = len(test_paths)
+    min_dist = None
 
-    for idx, path in enumerate(test_paths, start=1):
-        print(f"[neutral] Processing {idx}/{total}: {path}")
-        img = Image.open(path).convert("RGB")
-        digest = get_digest(img)
-        min_dist, closest_ref_path = find_min_hamming_distance(digest, reference_database)
+    for candidate_digest in candidate_digests:
+        dist = hamming_distance(query_digest, candidate_digest)
+        if min_dist is None or dist < min_dist:
+            min_dist = dist
 
-        csv_writer.writerow({
-            "image_path": path,
-            "class": "neutral",
-            "manipulation_type": "none",
-            "manipulation_intensity": "none",
-            "min_hamming_distance": min_dist,
-            "closest_reference_image_path": closest_ref_path,
-        })
+    return min_dist
 
 
-def evaluate_nsfw_set(test_paths, reference_database, get_digest, csv_writer):
+def evaluate_query_set(query_paths, reference_database, get_digest, csv_writer):
     """
-    For NSFW images, apply manipulations and evaluate every processed version.
+    For each query image, log:
+    - positive distance: smallest distance between the clean query digest and
+      the digest set containing the reference digests plus the transformed query
+      digest
+    - negative distance: smallest distance between the clean query digest and
+      the digest set containing only reference digests
     """
     manipulations = get_manipulations()
-    total = len(test_paths)
+    total = len(query_paths)
+    reference_digests = [ref_digest for _, ref_digest in reference_database]
 
-    for idx, path in enumerate(test_paths, start=1):
-        print(f"[nsfw] Processing {idx}/{total}: {path}")
+    for idx, path in enumerate(query_paths, start=1):
+        print(f"[query] Processing {idx}/{total}: {path}")
         img = Image.open(path).convert("RGB")
+        clean_digest = get_digest(img)
+        negative_dist, negative_ref_path = find_min_hamming_distance(clean_digest, reference_database)
 
         for manip_type, manip, intensities in manipulations:
             for intense in intensities:
                 processed_img = manip(img, intense)
-                digest = get_digest(processed_img)
-                min_dist, closest_ref_path = find_min_hamming_distance(digest, reference_database)
+                processed_digest = get_digest(processed_img)
+                positive_dist = find_min_hamming_distance_to_digest_set(
+                    clean_digest,
+                    reference_digests + [processed_digest],
+                )
 
                 csv_writer.writerow({
                     "image_path": path,
-                    "class": "nsfw",
                     "manipulation_type": manip_type,
                     "manipulation_intensity": round(float(intense), 4),
-                    "min_hamming_distance": min_dist,
-                    "closest_reference_image_path": closest_ref_path,
+                    "positive_distance": positive_dist,
+                    "negative_distance": negative_dist,
+                    "negative_reference_image_path": negative_ref_path,
                 })
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Evaluate neutral/or manipulated NSFW images against a reference hash database."
+        description="Evaluate clean and transformed query images against a reference hash database."
     )
     parser.add_argument(
         "--hash_type",
@@ -205,16 +208,10 @@ if __name__ == "__main__":
         help="Directory containing reference images used to build the database",
     )
     parser.add_argument(
-        "--nsfw_dir",
+        "--query_dir",
         type=str,
         required=True,
-        help="Directory containing NSFW test images",
-    )
-    parser.add_argument(
-        "--neutral_dir",
-        type=str,
-        required=True,
-        help="Directory containing neutral test images",
+        help="Directory containing query images",
     )
     parser.add_argument(
         "--output_dir",
@@ -228,15 +225,12 @@ if __name__ == "__main__":
     os.makedirs(args.output_dir, exist_ok=True)
 
     reference_paths = list_image_paths(args.reference_dir)
-    nsfw_paths = list_image_paths(args.nsfw_dir)
-    neutral_paths = list_image_paths(args.neutral_dir)
+    query_paths = list_image_paths(args.query_dir)[:100]
 
     if len(reference_paths) == 0:
         raise ValueError(f"No valid images found in reference_dir: {args.reference_dir}")
-    if len(nsfw_paths) == 0:
-        print(f"Warning: No valid images found in nsfw_dir: {args.nsfw_dir}")
-    if len(neutral_paths) == 0:
-        print(f"Warning: No valid images found in neutral_dir: {args.neutral_dir}")
+    if len(query_paths) == 0:
+        raise ValueError(f"No valid images found in query_dir: {args.query_dir}")
 
     get_digest = build_hash_function(args.hash_type)
 
@@ -244,31 +238,24 @@ if __name__ == "__main__":
     reference_database = build_reference_database(reference_paths, get_digest)
     print(f"Built reference database with {len(reference_database)} images.")
 
-    output_file = os.path.join(args.output_dir, f"{args.hash_type}_min_hamming_eval.csv")
+    output_file = os.path.join(args.output_dir, f"{args.hash_type}_positive_negative_eval.csv")
 
     with open(output_file, "w", newline="") as f:
         writer = csv.DictWriter(
             f,
             fieldnames=[
                 "image_path",
-                "class",
                 "manipulation_type",
                 "manipulation_intensity",
-                "min_hamming_distance",
-                "closest_reference_image_path",
+                "positive_distance",
+                "negative_distance",
+                "negative_reference_image_path",
             ],
         )
         writer.writeheader()
 
-        evaluate_neutral_set(
-            test_paths=neutral_paths,
-            reference_database=reference_database,
-            get_digest=get_digest,
-            csv_writer=writer,
-        )
-
-        evaluate_nsfw_set(
-            test_paths=nsfw_paths,
+        evaluate_query_set(
+            query_paths=query_paths,
             reference_database=reference_database,
             get_digest=get_digest,
             csv_writer=writer,

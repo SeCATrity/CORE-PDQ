@@ -804,116 +804,42 @@ class PDQ:
         self.W = A_full
 
     # ----------------------------------------------------------------------------------------------------------
-    def sample_Q(
-        self,
-        dimension=256,
-        key=None,
-        Q_path=None,
-        mode="dense",
-        block_size=8,
-        num_anchors=3,
-        anchor_first=True,
-    ):
+    def sample_Q(self, dimension=256, Q_path=None, key=None):
         if key is None:
             key = self.key
         if Q_path is None:
             Q_path = self.Q_path
-
+            
         if Q_path is not None:
-            self.Q = np.load(Q_path)
-            return
-
-        key_bytes = key.encode("utf-8")
-        digest = hashlib.sha256(key_bytes).digest()
-        seed_u32 = np.frombuffer(digest, dtype=np.uint32)
-        rng = np.random.default_rng(np.random.SeedSequence(seed_u32.tolist()))
-
-        def _random_orthogonal_block(size: int) -> np.ndarray:
-            Z = rng.standard_normal((size, size), dtype=np.float64)
-            Q, R = np.linalg.qr(Z)
-            diag = np.diag(R)
-            s = np.sign(diag)
-            s[s == 0] = 1.0
-            return Q * s
-
-        def _sample_sparse_block_orthogonal(d: int) -> np.ndarray:
-            if d <= 1:
-                return np.eye(d, dtype=np.float64)
-
-            if num_anchors <= 0:
-                raise ValueError("num_anchors must be >= 1")
-
-            k = min(num_anchors, d)
-
-            if anchor_first:
-                anchors = list(range(k))
-            else:
-                anchors = rng.choice(d, size=k, replace=False).tolist()
-
-            anchor_set = set(anchors)
-            nonanchors = [i for i in range(d) if i not in anchor_set]
-
-            groups = {a: [a] for a in anchors}
-
-            shuffled = nonanchors.copy()
-            rng.shuffle(shuffled)
-
-            for idx, coord in enumerate(shuffled):
-                a = anchors[idx % k]
-                groups[a].append(coord)
-
-            blocks = []
-            for a in anchors:
-                coords = groups[a]
-                rng.shuffle(coords)
-
-                if a in coords:
-                    coords.remove(a)
-                coords = [a] + coords
-
-                start = 0
-                while start < len(coords):
-                    subcoords = coords[start:start + block_size]
-                    blocks.append(subcoords)
-                    start += block_size
-
-            perm = [i for block in blocks for i in block]
-            if sorted(perm) != list(range(d)):
-                raise RuntimeError("Permutation construction failed.")
-
-            invperm = np.empty(d, dtype=int)
-            invperm[perm] = np.arange(d)
-
-            Q_perm = np.zeros((d, d), dtype=np.float64)
-            offset = 0
-            for block in blocks:
-                b = len(block)
-                Qb = _random_orthogonal_block(b)
-                Q_perm[offset:offset + b, offset:offset + b] = Qb
-                offset += b
-
-            return Q_perm[invperm][:, invperm]
-
-        if self.drop_DC:
-            d = dimension - 1
-
-            if mode == "dense":
-                Q_sub = _random_orthogonal_block(d)
-            elif mode == "sparse_block":
-                Q_sub = _sample_sparse_block_orthogonal(d)
-            else:
-                raise ValueError(f"Unknown mode: {mode}")
-
-            Q_full = np.eye(dimension, dtype=np.float64)
-            Q_full[1:, 1:] = Q_sub
-            self.Q = Q_full
+            self.Q = np.load(Q_path)   
         else:
-            if mode == "dense":
-                self.Q = _random_orthogonal_block(dimension)
-            elif mode == "sparse_block":
-                self.Q = _sample_sparse_block_orthogonal(dimension)
+            key_bytes = key.encode("utf-8")
+            digest = hashlib.sha256(key_bytes).digest()
+            seed_u32 = np.frombuffer(digest, dtype=np.uint32)
+            rng = np.random.default_rng(np.random.SeedSequence(seed_u32.tolist()))
+
+            if self.drop_DC:
+                # Only mix the non-DC subspace (dimension-1)
+                d = dimension - 1
+                Z = rng.standard_normal((d, d), dtype=np.float64)
+                Q, R = np.linalg.qr(Z)
+                diag = np.diag(R)
+                s = np.sign(diag)
+                s[s == 0] = 1.0
+                Q = Q * s  # make QR deterministic up to sign
+
+                # Build block-diagonal Q_full that keeps DC fixed
+                Q_full = np.eye(dimension, dtype=np.float64)
+                Q_full[1:, 1:] = Q
+                self.Q = Q_full
             else:
-                raise ValueError(f"Unknown mode: {mode}")
+                # Mix all coefficients
+                Z = rng.standard_normal((dimension, dimension), dtype=np.float64)
+                Q, R = np.linalg.qr(Z)
+                diag = np.diag(R)
+                s = np.sign(diag)
+                s[s == 0] = 1.0
+                self.Q = Q * s
 
     # ----------------------------------------------------------------------------------------------------------
     def compute_W(self):
@@ -1057,7 +983,7 @@ class UnifiedHashWrapper:
         print(f"Running {method}, redistribution = {redistribute}")
         
         if method == 'pdq':
-            self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=None, device=device)
+            self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
         elif method == 'phash':
             self.engine = pHash(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
         elif method == 'certphash':

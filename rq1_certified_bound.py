@@ -44,6 +44,17 @@ def parse_args():
         default=None,
         help="Optional cap on the number of images after sorting.",
     )
+    parser.add_argument(
+        "--rdpdq_threshold",
+        type=int,
+        default=None,
+        help="Optional threshold override for the redistributed PDQ scheme.",
+    )
+    parser.add_argument(
+        "--rdpdq_q_path",
+        default=None,
+        help="Optional redistribution .npy path override for the redistributed PDQ scheme.",
+    )
     return parser.parse_args()
 
 
@@ -67,7 +78,21 @@ def spectral_norm(matrix) -> float:
     return float(singular_values[0])
 
 
-def build_schemes(img_size):
+def resolve_thresholds(rdpdq_threshold: Optional[int] = None):
+    thresholds = dict(DEFAULT_THRESHOLDS)
+    if rdpdq_threshold is not None:
+        thresholds["rdpdq"] = int(rdpdq_threshold)
+    return thresholds
+
+
+def resolve_q_paths(rdpdq_q_path: Optional[str] = None):
+    q_paths = dict(DEFAULT_Q_PATHS)
+    if rdpdq_q_path is not None:
+        q_paths["rdpdq"] = rdpdq_q_path
+    return q_paths
+
+
+def build_schemes(img_size, q_paths):
     from hash_wrapper import PDQ, pHash
 
     phash = pHash(img_size, redistribute=False, key=" ", drop_DC=False, Q_path=None)
@@ -85,7 +110,7 @@ def build_schemes(img_size):
         redistribute=True,
         key=" ",
         drop_DC=True,
-        Q_path=DEFAULT_Q_PATHS["rdpdq"],
+        Q_path=q_paths["rdpdq"],
     )
 
     return {
@@ -173,7 +198,7 @@ def report_bound(scheme_name: str, bound: float) -> float:
     return float(bound)
 
 
-def write_evasion_bounds(writer, image_names, outputs, schemes):
+def write_evasion_bounds(writer, image_names, outputs, schemes, thresholds):
     writer.writerow(["Image"] + SCHEME_ORDER)
 
     for img_name in image_names:
@@ -186,7 +211,7 @@ def write_evasion_bounds(writer, image_names, outputs, schemes):
             _evaluator, p_norm = schemes[scheme_name]
             bound = evasion_bound_from_coefficients(
                 coefficients=coefficients,
-                threshold=DEFAULT_THRESHOLDS[scheme_name],
+                threshold=thresholds[scheme_name],
                 p_norm=p_norm,
             )
             row.append(report_bound(scheme_name, bound))
@@ -195,7 +220,7 @@ def write_evasion_bounds(writer, image_names, outputs, schemes):
         print("Saved:", img_name)
 
 
-def write_collision_bounds(writer, image_names, outputs, schemes):
+def write_collision_bounds(writer, image_names, outputs, schemes, thresholds):
     writer.writerow(["source image", "target image"] + SCHEME_ORDER)
 
     processed = set()
@@ -216,7 +241,7 @@ def write_collision_bounds(writer, image_names, outputs, schemes):
                 src_digest, src_coefficients = outputs[source_img][scheme_name]
                 tar_digest, tar_coefficients = outputs[target_img][scheme_name]
                 _evaluator, p_norm = schemes[scheme_name]
-                threshold = DEFAULT_THRESHOLDS[scheme_name]
+                threshold = thresholds[scheme_name]
 
                 row_forward.append(
                     report_bound(
@@ -254,8 +279,13 @@ def main():
     if not os.path.isdir(image_dir):
         raise FileNotFoundError(f"Image directory not found: {image_dir}")
 
+    if args.rdpdq_q_path is not None and not os.path.isfile(args.rdpdq_q_path):
+        raise FileNotFoundError(f"Redistributed PDQ matrix not found: {args.rdpdq_q_path}")
+
     output_csv = resolve_output_csv(args.bound_type, args.output_csv)
-    schemes = build_schemes(DEFAULT_IMG_SIZE)
+    thresholds = resolve_thresholds(args.rdpdq_threshold)
+    q_paths = resolve_q_paths(args.rdpdq_q_path)
+    schemes = build_schemes(DEFAULT_IMG_SIZE, q_paths)
 
     image_names = list_eval_images(image_dir, max_images=args.max_images)
     images = load_resized_rgb_images(image_dir, image_names, DEFAULT_IMG_SIZE)
@@ -269,9 +299,9 @@ def main():
     with open(output_csv, "w", newline="") as handle:
         writer = csv.writer(handle)
         if args.bound_type == "evasion":
-            write_evasion_bounds(writer, valid_image_names, outputs, schemes)
+            write_evasion_bounds(writer, valid_image_names, outputs, schemes, thresholds)
         else:
-            write_collision_bounds(writer, valid_image_names, outputs, schemes)
+            write_collision_bounds(writer, valid_image_names, outputs, schemes, thresholds)
 
     print(f"Saved {args.bound_type} bounds to {output_csv}")
 

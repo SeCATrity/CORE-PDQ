@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from hash_wrapper import *
+from phash_utility import evaluate_saved_redistribution
 
 
 # -----------------------------
@@ -435,6 +436,11 @@ def parse_args():
         type=int,
         help="Number of smallest margins to optimize.",
     )
+    parser.add_argument(
+        "--image_dir",
+        default=None,
+        help="Optional directory used for the post-training utility/EER evaluation.",
+    )
     return parser.parse_args()
 
 
@@ -546,6 +552,25 @@ def main():
     print(f"best_val_score = {best_info['best_val_score']:.6f}")
     print(f"selected ||R^T R - I||_F = {best_info['best_orthogonality_error']:.6e}")
     print(f"best R saved to: {best_info['save_path']}")
+
+    image_dir = args.image_dir or data_cfg["test_data_dir"]
+    utility_results = evaluate_saved_redistribution(
+        best_info["save_path"],
+        img_dir=image_dir,
+        img_size=img_size,
+        key=hash_cfg["key"],
+        drop_dc=hash_cfg["drop_DC"],
+        device=cfg.device,
+    )
+
+    print("\nUtility evaluation of selected best R:")
+    print(f"image_dir = {utility_results['img_dir']}")
+    print(f"utility_num_images = {utility_results['num_images']}")
+    print(f"positive_samples = {utility_results['positive_samples']}")
+    print(f"negative_samples = {utility_results['negative_samples']}")
+    print(f"AUC = {utility_results['auc']:.6f}")
+    print(f"EER = {utility_results['eer']:.6f}")
+    print(f"matching_threshold_at_EER = {utility_results['eer_threshold']}")
 
 
 if __name__ == "__main__":

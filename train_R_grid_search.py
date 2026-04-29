@@ -332,22 +332,24 @@ def resolve_hash_type(config: dict, hash_type: str) -> str:
     return matches[requested]
 
 
-def build_hasher(hash_type: str, img_size, hash_cfg: dict):
+def build_hasher(hash_type: str, img_size, hash_cfg: dict, device: Optional[str] = None):
     from hash_wrapper import PDQ, pHash
 
     if hash_type == "phash":
         return pHash(
             img_size,
-            redistribute=hash_cfg["redistribute"],
+            redistribute=False,
             key=hash_cfg["key"],
             drop_DC=hash_cfg["drop_DC"],
+            device=device,
         )
     else:
         return PDQ(
             img_size,
-            redistribute=hash_cfg["redistribute"],
+            redistribute=False,
             key=hash_cfg["key"],
             drop_DC=hash_cfg["drop_DC"],
+            device=device,
         )
 
 
@@ -665,7 +667,12 @@ def main():
     print(f"Using config: {config_path}")
     print(f"Using hash_type: {hash_type}")
 
-    hasher = build_hasher(hash_type, img_size, hash_cfg)
+    hasher = build_hasher(
+        hash_type,
+        img_size,
+        hash_cfg,
+        device=runtime_cfg["device"],
+    )
 
     train_dir = data_cfg["train_data_dir"]
     train_max_images = data_cfg["train_max_images"]
@@ -687,11 +694,6 @@ def main():
     print("%%%%%%%%%%%%%%% Grid Search Training... %%%%%%%%%%%%%%%%%")
 
     requested_init = runtime_cfg.get("init", "random")
-    if requested_init != "random":
-        print(
-            f"Overriding train.init={requested_init!r} "
-            "to use a fixed random orthonormal start."
-        )
 
     base_cfg = TrainConfig(
         steps=train_params["steps"],
@@ -701,21 +703,25 @@ def main():
         tau_select=0.5,          # overwritten by grid
         objective_k=hash_cfg["topk_smallest_k"],
         device=runtime_cfg["device"],
-        init="random",
+        init=requested_init,
         seed=runtime_cfg.get("seed", 0),
         verbose_every=runtime_cfg["verbose_every"],
         save_best_path=runtime_cfg["save_best_path"],
         freeze_first_coord=hash_cfg["drop_DC"],
     )
 
-    fixed_init_R = sample_random_orthonormal_matrix(
-        Z_train.shape[1],
-        device=base_cfg.device,
-        dtype=base_cfg.dtype,
-        seed=base_cfg.seed,
-        freeze_first_coord=base_cfg.freeze_first_coord,
-    )
-    print("Using one fixed random orthonormal matrix as the shared initialization.")
+    fixed_init_R = None
+    if requested_init == "random":
+        fixed_init_R = sample_random_orthonormal_matrix(
+            Z_train.shape[1],
+            device=base_cfg.device,
+            dtype=base_cfg.dtype,
+            seed=base_cfg.seed,
+            freeze_first_coord=base_cfg.freeze_first_coord,
+        )
+        print("Using one fixed random orthonormal matrix as the shared initialization.")
+    elif requested_init == "identity":
+        print("Using identity initialization from config.")
 
     lr_grid = [5e-4, 1e-3, 5e-3, 1e-2, 5e-2]
     tau_rank_grid = [0.05, 0.1, 0.5, 1.0]
