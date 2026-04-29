@@ -11,7 +11,8 @@ from PIL import Image, ImageEnhance, ImageFilter
 from hash_wrapper import PDQ, hamming_distance
 
 
-DEFAULT_IMAGE_DIR = "../../diffusion/dataset_COCO/imagenet_val/"
+REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_IMAGE_DIR = os.path.join(REPO_ROOT, "COCO_dataset", "coco_test")
 DEFAULT_IMG_SIZE = (128, 128)
 DEFAULT_KEY = "This is the key!"
 

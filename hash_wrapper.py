@@ -37,7 +37,6 @@ def _torch_midpoint_median(values: torch.Tensor) -> torch.Tensor:
     return (sorted_vals[mid - 1] + sorted_vals[mid]) / 2.0
 
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-# 1. Core Engines (사수님의 직접 만든 클래스 유지)
 class pHash:
     def __init__(self, img_size=(128,128),redistribute=True,key="This is the key!",drop_DC=True,Q_path=None, device=None):
         '''
@@ -250,7 +249,6 @@ class pHash:
         return luma
     # ----------------------------------------------------------------------------------------------------------  
     def compute_digest(self, img, use_matrix=False):
-        # [과거 로직 준수] 입력 이미지는 이미 uint8 luma 상태여야 함
         '''img: grayscale 32x32 image (array)
            return_DC: whether to make the DC component 0 (facilitate R training excluding DC)
         '''
@@ -849,7 +847,6 @@ class PDQ:
 
     # ----------------------------------------------------------------------------------------------------------
     def compute_digest(self, img, use_matrix=False):
-        # [과거 로직 준수] 입력 이미지는 이미 uint8 luma 상태여야 함
         '''img: 64*64 illum image (array)'''
 
         if self.device is not None:
@@ -973,7 +970,6 @@ def hamming_distance(h1: np.ndarray, h2: np.ndarray) -> int:
 
 
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-# 3. Integrated Hash Evaluator (수정된 인터페이스)
 class UnifiedHashWrapper:
     def __init__(self, img_size=(128,128), method='pdq', mode='basic', key="This is the key!", Q_path=None, device=None):
         self.method = method
@@ -995,17 +991,10 @@ class UnifiedHashWrapper:
             raise ValueError(f"Unknown method: {method}")
 
     def get_hash(self, image: np.ndarray) -> np.ndarray:
-        # 1. 과거 코드의 Explicit Preprocessing 재현
         luma = self.engine.downsample(image, use_matrix = False)
         return self.engine.compute_digest(luma, use_matrix = False)
     
     def get_hash_low(self, luma_64: np.ndarray) -> np.ndarray:
-        """
-        [공격 최적화용] 이미 64x64인 Luma 데이터를 받아서 전처리 없이 즉시 해싱.
-        """
-        # 1. 들어온 값이 float라면 안전하게 uint8로만 변환 (리사이즈 X)
         img_u8 = np.clip(luma_64, 0, 255).round().astype(np.uint8)
-        
-        # 2. 사수님의 엔진에 바로 투입 (가장 빠른 경로)
 
         return self.engine.compute_digest(img_u8, use_matrix = False)

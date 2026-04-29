@@ -26,7 +26,8 @@ from models.resnet_v5 import resnet_v5
 SEED = 2024
 
 DATA_TYPE = "mnist"   # choose from: "coco", "mnist", "nsfw"
-DATA_DIR = "../../../diffusion/dataset_COCO/imagenet_val/"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DATA_DIR = str(REPO_ROOT / "COCO_dataset" / "coco_test")
 MODEL_PATH = "saved_models/pdq_best_ep2.pth"
 OUTPUT_CSV = "pdq_ep2.csv"
 

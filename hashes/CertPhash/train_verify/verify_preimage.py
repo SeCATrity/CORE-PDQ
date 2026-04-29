@@ -25,7 +25,8 @@ from models.resnet import resnet
 SEED = 2024
 DEVICE = torch.device("cuda")
 
-DATA_DIR = "../../../diffusion/dataset_COCO/imagenet_val"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DATA_DIR = str(REPO_ROOT / "COCO_dataset" / "coco_test")
 MODEL_PATH = "saved_models/pdq_best_ep2.pth"
 OUTPUT_CSV = "CNCR_unreachable_radius_l1_continuous_ep2.csv"
 

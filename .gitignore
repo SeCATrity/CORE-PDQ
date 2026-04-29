@@ -1,0 +1,27 @@
+# virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+
+# local datasets
+COCO_dataset/
+ImageNet_dataset/
+
+# generated experiment outputs
+results/
+eval_results/
+hash_efficiency_results.txt
+
+# local artifacts / downloaded model weights
+hashes/jx_nest_base-8bc41011.pth
+
+# OS/editor
+.DS_Store
+.vscode/
+.idea/

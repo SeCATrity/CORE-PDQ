@@ -7,6 +7,18 @@ The datasets used in our experiments can be downloaded here:
 - COCO: [Dropbox download](https://www.dropbox.com/scl/fi/nzufmhxpxz0iegbgu0b73/COCO_dataset.zip?rlkey=miczsd2rszi7411owj359ly4w&st=y0vf34eb&dl=0)
 - ImageNet: [Dropbox download](https://www.dropbox.com/scl/fi/ikdwpnu4nre6k4wmv3ldu/ImageNet_dataset.zip?rlkey=ha8ksdvu6om6spcepoz5ft6br&st=945e6qol&dl=0)
 
+After downloading, place or extract the datasets directly under the repository root:
+
+```text
+CORE-PHash/
+├── COCO_dataset/
+│   ├── coco_reference/
+│   └── coco_test/
+└── ImageNet_dataset/
+    ├── imagenet_database/
+    └── imagenet_val/
+```
+
 ## Environment setup
 
 We recommend creating a virtual environment and installing the project dependencies from `requirements.txt`.
@@ -96,7 +108,7 @@ python rq1_certified_bound.py \
 ### Arguments
 
 - `--bound_type`: Required. Choose `evasion` or `collision`.
-- `--image_dir`: Directory containing evaluation images. The default is `../../diffusion/dataset_COCO/imagenet_val/`.
+- `--image_dir`: Directory containing evaluation images. The default is `COCO_dataset/coco_test/` under the repository root. Use `ImageNet_dataset/imagenet_val/` for ImageNet evaluation.
 - `--output_csv`: Optional CSV path. If omitted, the script writes `results/evasion_bounds.csv` or `results/collision_bounds.csv`.
 - `--max_images`: Optional cap on the number of sorted images used in the evaluation.
 
@@ -121,8 +133,8 @@ The script applies JPEG compression, brightness adjustment, contrast adjustment,
 ```bash
 python rq3_ransformation_utility.py \
     --hash_type pdq \
-    --reference_dir /path/to/reference_images \
-    --query_dir /path/to/query_images \
+    --reference_dir COCO_dataset/coco_reference \
+    --query_dir COCO_dataset/coco_test \
     --output_dir eval_results
 ```
 
@@ -148,7 +160,7 @@ By default, it benchmarks both `cpu` and `cuda` when CUDA is available. If the d
 ```bash
 python rq3_measure_hash_efficiency.py \
     --hash_type dinohash \
-    --dataset_dir /path/to/images \
+    --dataset_dir COCO_dataset/coco_test \
     --output_file hash_efficiency_results.txt
 ```
 
@@ -170,13 +182,13 @@ By default, the output file is saved under `results/<hash_type>_bit_entropy.txt`
 ```bash
 python rq3_measure_hash_bit_entropy.py \
     --hash_type phash \
-    --dataset_dir /path/to/images
+    --dataset_dir COCO_dataset/coco_test
 ```
 
 ```bash
 python rq3_measure_hash_bit_entropy.py \
     --hash_type corephash \
-    --dataset_dir /path/to/images \
+    --dataset_dir COCO_dataset/coco_test \
     --output_file my_corephash_entropy.txt
 ```
 
@@ -197,9 +209,9 @@ This script is PDQ-only. It does not perform grid search and does not accept a h
 
 ```bash
 python rq4_sensitivity_analysis_different_k.py \
-    --config hashes/CORE-PHash/PDQ_optimal_config.json \
+    --config hashes/CORE-PHash/optimal_PDQ_config.json \
     --k 90 \
-    --image_dir /path/to/eval_images
+    --image_dir ImageNet_dataset/imagenet_val
 ```
 
 ### Arguments
@@ -208,12 +220,23 @@ python rq4_sensitivity_analysis_different_k.py \
 - `--k`: Number of smallest margins used in the objective.
 - `--image_dir`: Optional directory used for the post-training utility and EER evaluation. If omitted, the script uses `data.test_data_dir` from the config.
 
+The provided configs use `cuda`, which selects the default visible CUDA device. To choose a specific GPU, set `CUDA_VISIBLE_DEVICES` before running the script, for example:
+
+```bash
+CUDA_VISIBLE_DEVICES=1 python rq4_sensitivity_analysis_different_k.py \
+    --config hashes/CORE-PHash/optimal_PDQ_config.json \
+    --k 90 \
+    --image_dir ImageNet_dataset/imagenet_val
+```
+
+If your machine has no CUDA GPU, edit the `train.device` field in `hashes/CORE-PHash/optimal_PDQ_config.json` to `cpu`. If you use the pHash config, make the same change in `hashes/CORE-PHash/optimal_pHash_config.json`.
+
 ### Expected config structure
 
 `rq4_sensitivity_analysis_different_k.py` expects the config JSON to include:
 
 - a `pdq` section with `key` and `drop_DC`
-- a `data` section with `train_data_dir`, `train_max_images`, `test_data_dir`, and `test_max_images`
+- a `data` section with `train_data_dir`, `train_max_images`, `val_data_dir`, `val_max_images`, `test_data_dir`, and `test_max_images`. The provided configs use `ImageNet_dataset/imagenet_database/` for training and `ImageNet_dataset/imagenet_val/` for validation/testing.
 - a `train` section with `device`, `init`, `verbose_every`, and `save_best_path`
 - a `train_params_by_img_size` section containing a `512x512` entry with `steps`, `lr`, `tau_rank`, and `tau_select`
 
@@ -231,7 +254,7 @@ After obtaining the learned redistribution matrix `results/RQ5/optimal_R_k_<k>.n
 ```bash
 python rq1_certified_bound.py \
     --bound_type evasion \
-    --image_dir /path/to/images
+    --image_dir COCO_dataset/coco_test
 ```
 
 You can do the same for `--bound_type collision`.

@@ -8,7 +8,7 @@ from PIL import Image
 
 from hash_wrapper import UnifiedHashWrapper
 from deep_hash_wrapper import compute_hash
-from attack_utils.transformations import *
+#from attack_utils.transformations import *
 
 
 DCCP_Q_PATH = {

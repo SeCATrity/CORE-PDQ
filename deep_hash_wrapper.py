@@ -301,8 +301,7 @@ def _embed_dinohash_tensor(tensor_01):
     x = (x - mean) / std
 
     with torch.set_grad_enabled(tensor_01.requires_grad):
-        # DINOv2 백본 통과
-        outs = hasher.dino(x) # 출력: [B, 768]
+        outs = hasher.dino(x) # Output: [B, 768]
 
         target_in_dim = hasher.components_torch.shape[0] # 2048
         
