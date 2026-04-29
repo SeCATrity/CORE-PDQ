@@ -2,6 +2,10 @@
 
 This repository contains the **CORE-PHash** artifact and the scripts used to evaluate the different research questions (RQs).
 
+The datasets used in our experiments can be downloaded here:
+
+- COCO: [Dropbox download](https://www.dropbox.com/scl/fi/nzufmhxpxz0iegbgu0b73/COCO_dataset.zip?rlkey=miczsd2rszi7411owj359ly4w&st=y0vf34eb&dl=0)
+
 ## Environment setup
 
 We recommend creating a virtual environment and installing the project dependencies from `requirements.txt`.
@@ -19,7 +23,13 @@ If you plan to run `hybridhash`, download the pretrained model weights from [Dro
 
 ## Figure reproduction
 
-We provide all reported experiment outputs under `results/`.
+We provide all reported experiment outputs under `results/`. If you do not already have the results locally, you can download them from [Dropbox](https://www.dropbox.com/scl/fi/0ldsafe2jsa0s6c2r9bmk/results.zip?rlkey=7jrozmw96njs0aoo74hoizq4o&st=6tfloyk3&dl=0).
+
+From the current directory, you can download the archive and extract it under `Artifact/` with:
+
+```bash
+mkdir -p Artifact && curl -L "https://www.dropbox.com/scl/fi/0ldsafe2jsa0s6c2r9bmk/results.zip?rlkey=7jrozmw96njs0aoo74hoizq4o&st=6tfloyk3&dl=1" -o Artifact/results.zip && unzip -o Artifact/results.zip -d Artifact && rm Artifact/results.zip
+```
 
 To reproduce the paper figures from these saved outputs, use `visualization.ipynb`, which contains the code used to visualize the results.
 

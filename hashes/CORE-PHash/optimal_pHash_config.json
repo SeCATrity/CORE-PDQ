@@ -1,13 +1,15 @@
 {
-    "pdq": {
+    "phash": {
         "key": "This is the key!",
         "drop_DC": true,
-        "topk_smallest_k": 90
+        "topk_smallest_k": 10
     },
     "data": {
-        "train_data_dir": "/dataset/imagenet_train/",
+        "train_data_dir": "/dataset/optimization_train/",
         "train_max_images": 1000,
-        "test_data_dir": "dataset/imagenet_val/",
+        "val_data_dir": "dataset/optimization_val/",
+        "val_max_images": 100,
+        "test_data_dir": "dataset/optimization_test/",
         "test_max_images": 100
     },
     "train": {
@@ -22,7 +24,7 @@
             "steps": 10000,
             "lr": 0.05,
             "tau_rank": 0.05,
-            "tau_select": 0.5
+            "tau_select": 0.1
         }
     }
 }
