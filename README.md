@@ -1,6 +1,6 @@
 # CORE-PHash
 
-This repository contains the **CORE-PHash** project and the scripts used to evaluate the different research questions (RQs).
+This repository contains the **CORE-PHash** artifact and the scripts used to evaluate the different research questions (RQs).
 
 ## Environment setup
 
