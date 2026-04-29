@@ -82,8 +82,6 @@ python rq1_certified_bound.py \
 - `--image_dir`: Directory containing evaluation images. The default is `../../diffusion/dataset_COCO/imagenet_val/`.
 - `--output_csv`: Optional CSV path. If omitted, the script writes `results/evasion_bounds.csv` or `results/collision_bounds.csv`.
 - `--max_images`: Optional cap on the number of sorted images used in the evaluation.
-- `--rdpdq_threshold`: Optional threshold override for the redistributed PDQ scheme.
-- `--rdpdq_q_path`: Optional redistribution `.npy` path override for the redistributed PDQ scheme.
 
 ### Notes
 
@@ -211,14 +209,12 @@ The script saves the best learned redistribution matrix under `results/RQ5/optim
 
 ### Using the learned matrix for certified bounds
 
-To compute certified bounds for the learned redistributed PDQ model, take the printed `matching_threshold_at_EER` value and the saved optimized matrix path, then pass them to `rq1_certified_bound.py` through `--rdpdq_threshold` and `--rdpdq_q_path`.
+After obtaining the learned redistribution matrix `results/RQ5/optimal_R_k_<k>.npy` and the printed `matching_threshold_at_EER`, run `rq1_certified_bound.py` as a separate step for certified-bound evaluation. Use the learned matrix and threshold in place of the default redistributed PDQ settings when preparing that RQ1 run.
 
 ```bash
 python rq1_certified_bound.py \
     --bound_type evasion \
-    --image_dir /path/to/images \
-    --rdpdq_threshold <matching_threshold_at_EER> \
-    --rdpdq_q_path results/RQ5/optimal_R_k_<k>.npy
+    --image_dir /path/to/images
 ```
 
-You can use the same `--rdpdq_threshold` and `--rdpdq_q_path` arguments with `--bound_type collision` as well.
+You can do the same for `--bound_type collision`.
