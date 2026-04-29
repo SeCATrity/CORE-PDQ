@@ -1,6 +1,6 @@
 # CORE-PHash
 
-This repository contains the **CORE-PHash** project and the scripts used to evaluate the different research questions (RQs).
+This repository contains the **CORE-PHash** artifact and the scripts used to evaluate the different research questions (RQs).
 
 ## Environment setup
 
@@ -170,7 +170,7 @@ python rq3_measure_hash_bit_entropy.py \
 - `--output_file`: Optional output filename or path. If you pass only a filename, it is written under `results/`. If omitted, the default is `results/<hash_type>_bit_entropy.txt`.
 - `--device`: Runtime device passed to the classical hash wrapper. The default is `cuda`.
 
-## RQ5: Sensitivity analysis for different `k`
+## RQ4: Sensitivity analysis for different `k`
 
 We provide `rq4_sensitivity_analysis_different_k.py` to train and evaluate a PDQ redistribution matrix while varying the objective parameter `k`, the number of smallest margins used in the optimization objective. After selecting the best matrix on the validation set, the script also runs the saved matrix through the utility evaluation pipeline and reports the resulting AUC, EER, and matching threshold at EER.
 
