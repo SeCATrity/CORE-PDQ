@@ -383,6 +383,36 @@ def compute_coeff_matrix(img_dir: str, max_images: int, img_size, hasher) -> Ten
     return Z
 
 
+def resolve_data_splits(data_cfg: dict):
+    train_dir = data_cfg["train_data_dir"]
+    train_max_images = data_cfg["train_max_images"]
+
+    val_dir = data_cfg.get("val_data_dir", data_cfg.get("test_data_dir"))
+    val_max_images = data_cfg.get("val_max_images", data_cfg.get("test_max_images"))
+    test_dir = data_cfg.get("test_data_dir", val_dir)
+    test_max_images = data_cfg.get("test_max_images", val_max_images)
+
+    if val_dir is None or val_max_images is None:
+        raise KeyError(
+            "Config data section must provide val_data_dir/val_max_images, "
+            "or at least test_data_dir/test_max_images for backward compatibility."
+        )
+    if test_dir is None or test_max_images is None:
+        raise KeyError(
+            "Config data section must provide test_data_dir/test_max_images, "
+            "or compatible fallback fields."
+        )
+
+    return {
+        "train_dir": train_dir,
+        "train_max_images": train_max_images,
+        "val_dir": val_dir,
+        "val_max_images": val_max_images,
+        "test_dir": test_dir,
+        "test_max_images": test_max_images,
+    }
+
+
 # -----------------------------
 # Training
 # -----------------------------
@@ -663,6 +693,7 @@ def main():
     data_cfg = config["data"]
     runtime_cfg = config["train"]
     train_params = config["train_params_by_img_size"][f"{str(img_size[0])}x{str(img_size[0])}"]
+    data_splits = resolve_data_splits(data_cfg)
 
     print(f"Using config: {config_path}")
     print(f"Using hash_type: {hash_type}")
@@ -674,10 +705,12 @@ def main():
         device=runtime_cfg["device"],
     )
 
-    train_dir = data_cfg["train_data_dir"]
-    train_max_images = data_cfg["train_max_images"]
-    val_dir = data_cfg["test_data_dir"]      # same field name as your existing config
-    val_max_images = data_cfg["test_max_images"]
+    train_dir = data_splits["train_dir"]
+    train_max_images = data_splits["train_max_images"]
+    val_dir = data_splits["val_dir"]
+    val_max_images = data_splits["val_max_images"]
+    test_dir = data_splits["test_dir"]
+    test_max_images = data_splits["test_max_images"]
 
     print("%%%%%%%%%%%%%%% Prepare training data %%%%%%%%%%%%%%%%%")
     Z_train = compute_coeff_matrix(train_dir, train_max_images, img_size, hasher)
@@ -685,10 +718,17 @@ def main():
     print("%%%%%%%%%%%%%%% Prepare validation data %%%%%%%%%%%%%%%%%")
     Z_val = compute_coeff_matrix(val_dir, val_max_images, img_size, hasher)
 
+    print("%%%%%%%%%%%%%%% Prepare test data %%%%%%%%%%%%%%%%%")
+    Z_test = compute_coeff_matrix(test_dir, test_max_images, img_size, hasher)
+
     assert Z_train.ndim == 2, f"Expected train shape (N, m), got {tuple(Z_train.shape)}"
     assert Z_val.ndim == 2, f"Expected val shape (N, m), got {tuple(Z_val.shape)}"
+    assert Z_test.ndim == 2, f"Expected test shape (N, m), got {tuple(Z_test.shape)}"
     assert Z_train.shape[1] == Z_val.shape[1], (
         f"Train/val feature dimensions differ: {Z_train.shape[1]} vs {Z_val.shape[1]}"
+    )
+    assert Z_train.shape[1] == Z_test.shape[1], (
+        f"Train/test feature dimensions differ: {Z_train.shape[1]} vs {Z_test.shape[1]}"
     )
 
     print("%%%%%%%%%%%%%%% Grid Search Training... %%%%%%%%%%%%%%%%%")
@@ -745,11 +785,11 @@ def main():
     print(f"tau_rank = {best_cfg.tau_rank}")
     print(f"tau_select = {best_cfg.tau_select}")
     print(f"batch_size = {best_cfg.batch_size}")
-    return best_cfg, final_R, best_R, best_info, Z_train, Z_val
+    return best_cfg, final_R, best_R, best_info, Z_train, Z_val, Z_test
 
 
 if __name__ == "__main__":
-    best_cfg, final_R, best_R, best_info, Z_train, Z_val = main()
+    best_cfg, final_R, best_R, best_info, Z_train, Z_val, Z_test = main()
 
     print("\nEvaluation of final R from best run on TRAIN:")
     final_train_stats = evaluate_matrix(final_R, Z_train, k=best_cfg.objective_k)
@@ -772,3 +812,8 @@ if __name__ == "__main__":
     print(f"best_val_score = {best_info['best_val_score']:.6f}")
     print(f"selected ||R^T R - I||_F = {best_info['best_orthogonality_error']:.6e}")
     print(f"best R saved to: {best_info['global_best_R_path']}")
+
+    print("\nEvaluation of selected best R on TEST:")
+    best_test_stats = evaluate_matrix(best_R, Z_test, k=best_cfg.objective_k)
+    for key, value in best_test_stats.items():
+        print(f"{key}: {value:.6f}")

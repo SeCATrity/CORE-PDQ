@@ -5,11 +5,11 @@
         "topk_smallest_k": 10
     },
     "data": {
-        "train_data_dir": "/dataset/optimization_train/",
+        "train_data_dir": "dataset/optimization_train/",
         "train_max_images": 1000,
         "val_data_dir": "dataset/optimization_val/",
         "val_max_images": 100,
-        "test_data_dir": "dataset/optimization_test/",
+        "test_data_dir": "dataset/imagenet_val/",
         "test_max_images": 100
     },
     "train": {
