@@ -8,11 +8,19 @@ from PIL import Image
 
 from hash_wrapper import UnifiedHashWrapper
 from deep_hash_wrapper import compute_hash
-#from attack_utils.transformations import *
+from phash_utility import (
+    add_gaussian_noise,
+    adjust_brightness,
+    adjust_contrast,
+    apply_gaussian_blur,
+    center_crop,
+    compress_image,
+    rotate,
+)
 
 
 DCCP_Q_PATH = {
-    "corepdq": "results/RQ5/optimal_R_k_120.npy",
+    "corepdq": "results/RQ4/optimal_R_k_120.npy",
     "corephash": "hashes/CORE-PHash/pHash_redistribution.npy",
     "pdq": None,
     "phash": None,
@@ -52,12 +60,17 @@ def hamming_distance(d1, d2):
 
 
 def get_manipulations():
+    noise_rng = np.random.default_rng(0)
     manipulations = []
 
     manipulations.append(("jpeg", compress_image, list(range(100, 0, -10))))
     manipulations.append(("brightness", adjust_brightness, list(np.arange(1, 2, 0.2))))
     manipulations.append(("contrast", adjust_contrast, list(np.arange(1, 2, 0.2))))
-    manipulations.append(("noise", add_gaussian_noise, list(range(0, 50, 10))))
+    manipulations.append((
+        "noise",
+        lambda image, sigma: add_gaussian_noise(image, sigma, noise_rng),
+        list(range(0, 50, 10)),
+    ))
     manipulations.append(("gaus_blur", apply_gaussian_blur, list(np.arange(1, 2, 0.2))))
     manipulations.append(("rotate", rotate, list(range(0, 6, 1))))
     manipulations.append(("crop", center_crop, list(np.arange(1, 0.8, -0.05))))

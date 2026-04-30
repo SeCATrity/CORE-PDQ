@@ -445,7 +445,7 @@ def parse_args():
 
 
 def resolve_output_path(k: int) -> str:
-    output_dir = os.path.join("results", "RQ5")
+    output_dir = os.path.join("results", "RQ4")
     os.makedirs(output_dir, exist_ok=True)
     return os.path.join(output_dir, f"optimal_R_k_{k}.npy")
 

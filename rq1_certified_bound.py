@@ -37,7 +37,7 @@ def parse_args():
     parser.add_argument(
         "--output_csv",
         default=None,
-        help="Output CSV path. Defaults to results/<bound_type>_bounds.csv.",
+        help="Output CSV path. Defaults to results/RQ1/<bound_type>_bounds.csv.",
     )
     parser.add_argument(
         "--max_images",
@@ -50,7 +50,7 @@ def parse_args():
 
 def resolve_output_csv(bound_type: str, output_csv: Optional[str]) -> str:
     if output_csv is None:
-        resolved = os.path.join("results", f"{bound_type}_bounds.csv")
+        resolved = os.path.join("results", "RQ1", f"{bound_type}_bounds.csv")
     else:
         resolved = output_csv
 

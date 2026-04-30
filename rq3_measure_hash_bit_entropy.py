@@ -36,7 +36,7 @@ def parse_args():
     parser.add_argument(
         "--output_file",
         default=None,
-        help="Output txt filename or path. Defaults to results/<hash_type>_bit_entropy.txt.",
+        help="Output txt filename or path. Defaults to results/RQ3/bit_entropy/<hash_type>_bit_entropy.txt.",
     )
     parser.add_argument(
         "--device",
@@ -48,13 +48,13 @@ def parse_args():
 
 def resolve_output_path(hash_type: str, output_file: Optional[str]) -> str:
     if output_file is None:
-        resolved = os.path.join("results", f"{hash_type}_bit_entropy.txt")
+        resolved = os.path.join("results", "RQ3", "bit_entropy", f"{hash_type}_bit_entropy.txt")
     elif os.path.isabs(output_file):
         resolved = output_file
     elif os.path.dirname(output_file):
         resolved = output_file
     else:
-        resolved = os.path.join("results", output_file)
+        resolved = os.path.join("results", "RQ3", "bit_entropy", output_file)
 
     resolved = os.path.abspath(resolved)
     os.makedirs(os.path.dirname(resolved), exist_ok=True)
