@@ -51,7 +51,7 @@ weight filename and location used by the original HybridHash release.
 We provide all reported experiment outputs under the repository-local `results/`
 folder.
 
-To reproduce the paper figures from these saved outputs, use `visualization.ipynb`, which contains the code used to visualize the results.
+To reproduce the paper figures from these saved outputs, use `visualization.ipynb`, which contains the code used to visualize the results. The notebook writes generated figure PDFs to the repository-local `eval_results/` folder.
 
 ## Unified hash wrappers
 
