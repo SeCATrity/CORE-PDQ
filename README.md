@@ -109,7 +109,7 @@ python rq1_certified_bound.py \
 
 - `--bound_type`: Required. Choose `evasion` or `collision`.
 - `--image_dir`: Directory containing evaluation images. The default is `COCO_dataset/coco_test/` under the repository root. Use `ImageNet_dataset/imagenet_val/` for ImageNet evaluation.
-- `--output_csv`: Optional CSV path. If omitted, the script writes `results/evasion_bounds.csv` or `results/collision_bounds.csv`.
+- `--output_csv`: Optional CSV path. If omitted, the script writes `results/RQ1/evasion_bounds.csv` or `results/RQ1/collision_bounds.csv`.
 - `--max_images`: Optional cap on the number of sorted images used in the evaluation.
 
 ### Notes
@@ -134,8 +134,7 @@ The script applies JPEG compression, brightness adjustment, contrast adjustment,
 python rq3_ransformation_utility.py \
     --hash_type pdq \
     --reference_dir COCO_dataset/coco_reference \
-    --query_dir COCO_dataset/coco_test \
-    --output_dir eval_results
+    --query_dir COCO_dataset/coco_test
 ```
 
 ### Arguments
@@ -143,9 +142,9 @@ python rq3_ransformation_utility.py \
 - `--hash_type`: Supported options are `['pdq', 'phash', 'certphash', 'corepdq', 'corephash', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
 - `--reference_dir`: Directory containing the reference image set used to build the hash database.
 - `--query_dir`: Directory containing the query images to transform and evaluate.
-- `--output_dir`: Directory used to save the output CSV file. The script writes `<hash_type>_positive_negative_eval.csv` into this folder.
+- `--output_dir`: Directory used to save the output CSV file. The default is `results/RQ3/transformation`, and the script writes `<hash_type>_positive_negative_eval.csv` into this folder.
 
-`reference_dir` and `query_dir` should directly contain image files rather than nested subfolders. The script evaluates the first 100 sorted query images. For `corepdq` and `corephash`, make sure the redistribution matrices referenced in `rq3_ransformation_utility.py` are available before running the evaluation.
+`reference_dir` and `query_dir` should directly contain image files rather than nested subfolders. The script evaluates the first 100 sorted query images. For `corepdq`, the default redistribution matrix path is `results/RQ4/optimal_R_k_120.npy`; for `corephash`, the default path is `hashes/CORE-PHash/pHash_redistribution.npy`.
 
 The output CSV records the image path, transformation type, transformation intensity, positive distance, negative distance, and the closest negative-reference image path for each evaluated sample.
 
@@ -161,21 +160,21 @@ By default, it benchmarks both `cpu` and `cuda` when CUDA is available. If the d
 python rq3_measure_hash_efficiency.py \
     --hash_type dinohash \
     --dataset_dir COCO_dataset/coco_test \
-    --output_file hash_efficiency_results.txt
+    --output_file results/RQ3/efficiency/hash_efficiency_results.txt
 ```
 
 ### Arguments
 
 - `--hash_type`: Supported options are `['pdq', 'phash', 'certphash', 'corepdq', 'corephash', 'neuralhash', 'kalahash', 'dinohash', 'hybridhash']`.
 - `--dataset_dir`: Directory containing benchmark images. Nested subdirectories are supported.
-- `--output_file`: Text log file to append benchmark results to. Default is `hash_efficiency_results.txt`.
+- `--output_file`: Text log file to append benchmark results to. Default is `results/RQ3/efficiency/hash_efficiency_results.txt`.
 - `--devices`: Optional device list such as `--devices cpu cuda`. If omitted, the script uses `cpu` and adds `cuda` automatically when available.
 
 ### Averaged per-bit entropy
 
 We provide `rq3_measure_hash_bit_entropy.py` to measure the entropy of each bit position over a dataset of images. The script loads every image recursively, computes the binary digest for the selected classical hash, estimates the Bernoulli entropy at each bit position, and writes the per-bit entropies as a single comma-separated row into a `.txt` file.
 
-By default, the output file is saved under `results/<hash_type>_bit_entropy.txt`. If the `results/` folder does not exist, the script creates it automatically.
+By default, the output file is saved under `results/RQ3/bit_entropy/<hash_type>_bit_entropy.txt`. If the output folder does not exist, the script creates it automatically.
 
 ### Example usage
 
@@ -196,7 +195,7 @@ python rq3_measure_hash_bit_entropy.py \
 
 - `--hash_type`: Supported options are `['pdq', 'phash', 'certphash', 'corepdq', 'corephash']`.
 - `--dataset_dir`: Directory containing images. Nested subdirectories are supported.
-- `--output_file`: Optional output filename or path. If you pass only a filename, it is written under `results/`. If omitted, the default is `results/<hash_type>_bit_entropy.txt`.
+- `--output_file`: Optional output filename or path. If you pass only a filename, it is written under `results/RQ3/bit_entropy/`. If omitted, the default is `results/RQ3/bit_entropy/<hash_type>_bit_entropy.txt`.
 - `--device`: Runtime device passed to the classical hash wrapper. The default is `cuda`.
 
 ## RQ4: Sensitivity analysis for different `k`
@@ -242,14 +241,14 @@ If your machine has no CUDA GPU, edit the `train.device` field in `hashes/CORE-P
 
 ### Outputs
 
-The script saves the best learned redistribution matrix under `results/RQ5/optimal_R_k_<k>.npy` and prints:
+The script saves the best learned redistribution matrix under `results/RQ4/optimal_R_k_<k>.npy` and prints:
 
 - training and validation metrics for both the final iterate and the best validation-selected matrix
 - utility evaluation statistics for the saved best matrix, including AUC, EER, and `matching_threshold_at_EER`
 
 ### Using the learned matrix for certified bounds
 
-After obtaining the learned redistribution matrix `results/RQ5/optimal_R_k_<k>.npy` and the printed `matching_threshold_at_EER`, run `rq1_certified_bound.py` as a separate step for certified-bound evaluation. Use the learned matrix and threshold in place of the default redistributed PDQ settings when preparing that RQ1 run.
+After obtaining the learned redistribution matrix `results/RQ4/optimal_R_k_<k>.npy` and the printed `matching_threshold_at_EER`, run `rq1_certified_bound.py` as a separate step for certified-bound evaluation. Use the learned matrix and threshold in place of the default redistributed PDQ settings when preparing that RQ1 run.
 
 ```bash
 python rq1_certified_bound.py \

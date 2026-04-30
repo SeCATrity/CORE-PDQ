@@ -273,7 +273,7 @@ def parse_args():
     )
     parser.add_argument(
         "--output_file",
-        default="hash_efficiency_results.txt",
+        default=os.path.join("results", "RQ3", "efficiency", "hash_efficiency_results.txt"),
         help="Text log file to append benchmark results to.",
     )
     parser.add_argument(
