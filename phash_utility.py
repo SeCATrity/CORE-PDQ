@@ -12,7 +12,7 @@ from hash_wrapper import PDQ, hamming_distance
 
 
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_IMAGE_DIR = os.path.join(REPO_ROOT, "COCO_dataset", "coco_test")
+DEFAULT_IMAGE_DIR = os.path.join(REPO_ROOT, "toydataset", "COCO_dataset", "coco_test")
 DEFAULT_IMG_SIZE = (128, 128)
 DEFAULT_KEY = "This is the key!"
 

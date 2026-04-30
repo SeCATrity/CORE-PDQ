@@ -8,7 +8,7 @@ from PIL import Image
 
 
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_IMAGE_DIR = os.path.join(REPO_ROOT, "COCO_dataset", "coco_test")
+DEFAULT_IMAGE_DIR = os.path.join(REPO_ROOT, "toydataset", "COCO_dataset", "coco_test")
 DEFAULT_IMG_SIZE = (256, 256)
 DEFAULT_THRESHOLDS = {"phash": 24, "rdphash": 20, "pdq": 90, "rdpdq": 88}
 DEFAULT_Q_PATHS = {

@@ -5,11 +5,11 @@
         "topk_smallest_k": 10
     },
     "data": {
-        "train_data_dir": "ImageNet_dataset/imagenet_database/",
-        "train_max_images": 1000,
-        "val_data_dir": "ImageNet_dataset/imagenet_val/",
+        "train_data_dir": "toydataset/ImageNet_dataset/imagenet_database/",
+        "train_max_images": 100,
+        "val_data_dir": "toydataset/ImageNet_dataset/imagenet_val/",
         "val_max_images": 100,
-        "test_data_dir": "ImageNet_dataset/imagenet_val/",
+        "test_data_dir": "toydataset/ImageNet_dataset/imagenet_val/",
         "test_max_images": 100
     },
     "train": {
