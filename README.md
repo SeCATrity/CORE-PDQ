@@ -2,15 +2,24 @@
 
 This repository contains the **CORE-PHash** artifact and the scripts used to evaluate the different research questions (RQs).
 
-The datasets used in our experiments can be downloaded here:
-
-- COCO: [Dropbox download](https://www.dropbox.com/scl/fi/nzufmhxpxz0iegbgu0b73/COCO_dataset.zip?rlkey=miczsd2rszi7411owj359ly4w&st=y0vf34eb&dl=0)
-- ImageNet: [Dropbox download](https://www.dropbox.com/scl/fi/ikdwpnu4nre6k4wmv3ldu/ImageNet_dataset.zip?rlkey=ha8ksdvu6om6spcepoz5ft6br&st=945e6qol&dl=0)
-
-After downloading, place or extract the datasets directly under the repository root:
+This artifact includes toy dataset subsets for quick reproduction. Use the datasets
+under `toydataset/` instead of downloading external dataset archives:
 
 ```text
 CORE-PHash/
+└── toydataset/
+    ├── COCO_dataset/
+    │   ├── coco_reference/
+    │   └── coco_test/
+    └── ImageNet_dataset/
+        ├── imagenet_database/
+        └── imagenet_val/
+```
+
+Each toy split contains 100 images:
+
+```text
+toydataset/
 ├── COCO_dataset/
 │   ├── coco_reference/
 │   └── coco_test/
@@ -32,17 +41,15 @@ pip install --extra-index-url https://download.pytorch.org/whl/cu118 -r requirem
 
 The pinned `torch`, `torchvision`, and `torchaudio` versions in `requirements.txt` target CUDA 11.8. If you are using CPU-only PyTorch or a different CUDA version, update those three packages before installation.
 
-If you plan to run `hybridhash`, download the pretrained model weights from [Dropbox](https://www.dropbox.com/scl/fi/f027fbrwi9p8e3btwun97/jx_nest_base-8bc41011.pth?rlkey=gn9e6xdekdv2gpr6fhr5nttt8&st=f8yh84o0&dl=0) and put the downloaded file under `hashes/`. The `hybridhash` loader expects that exact filename and location.
+If you plan to run `hybridhash`, obtain the pretrained model weights from the
+HybridHash repository: https://github.com/shuaichaochao/HybridHash.git. Put the
+downloaded weight file under `hashes/`. The `hybridhash` loader expects the
+weight filename and location used by the original HybridHash release.
 
 ## Figure reproduction
 
-We provide all reported experiment outputs under `results/`. If you do not already have the results locally, you can download them from [Dropbox](https://www.dropbox.com/scl/fi/0ldsafe2jsa0s6c2r9bmk/results.zip?rlkey=7jrozmw96njs0aoo74hoizq4o&st=6tfloyk3&dl=0).
-
-From the current directory, you can download the archive and extract it under `Artifact/` with:
-
-```bash
-mkdir -p Artifact && curl -L "https://www.dropbox.com/scl/fi/0ldsafe2jsa0s6c2r9bmk/results.zip?rlkey=7jrozmw96njs0aoo74hoizq4o&st=6tfloyk3&dl=1" -o Artifact/results.zip && unzip -o Artifact/results.zip -d Artifact && rm Artifact/results.zip
-```
+We provide all reported experiment outputs under the repository-local `results/`
+folder.
 
 To reproduce the paper figures from these saved outputs, use `visualization.ipynb`, which contains the code used to visualize the results.
 
@@ -96,19 +103,23 @@ The script uses a unified CLI and switches between evasion and collision mode th
 
 ```bash
 python rq1_certified_bound.py \
-    --bound_type evasion
+    --bound_type evasion \
+    --image_dir toydataset/COCO_dataset/coco_test
 ```
 
 ```bash
 python rq1_certified_bound.py \
     --bound_type collision \
+    --image_dir toydataset/COCO_dataset/coco_test \
     --max_images 100
 ```
 
 ### Arguments
 
 - `--bound_type`: Required. Choose `evasion` or `collision`.
-- `--image_dir`: Directory containing evaluation images. The default is `COCO_dataset/coco_test/` under the repository root. Use `ImageNet_dataset/imagenet_val/` for ImageNet evaluation.
+- `--image_dir`: Directory containing evaluation images. For the artifact toy
+  dataset, use `toydataset/COCO_dataset/coco_test/` for COCO evaluation or
+  `toydataset/ImageNet_dataset/imagenet_val/` for ImageNet evaluation.
 - `--output_csv`: Optional CSV path. If omitted, the script writes `results/RQ1/evasion_bounds.csv` or `results/RQ1/collision_bounds.csv`.
 - `--max_images`: Optional cap on the number of sorted images used in the evaluation.
 
@@ -133,8 +144,8 @@ The script applies JPEG compression, brightness adjustment, contrast adjustment,
 ```bash
 python rq3_ransformation_utility.py \
     --hash_type pdq \
-    --reference_dir COCO_dataset/coco_reference \
-    --query_dir COCO_dataset/coco_test
+    --reference_dir toydataset/COCO_dataset/coco_reference \
+    --query_dir toydataset/COCO_dataset/coco_test
 ```
 
 ### Arguments
@@ -159,7 +170,7 @@ By default, it benchmarks both `cpu` and `cuda` when CUDA is available. If the d
 ```bash
 python rq3_measure_hash_efficiency.py \
     --hash_type dinohash \
-    --dataset_dir COCO_dataset/coco_test \
+    --dataset_dir toydataset/COCO_dataset/coco_test \
     --output_file results/RQ3/efficiency/hash_efficiency_results.txt
 ```
 
@@ -181,13 +192,13 @@ By default, the output file is saved under `results/RQ3/bit_entropy/<hash_type>_
 ```bash
 python rq3_measure_hash_bit_entropy.py \
     --hash_type phash \
-    --dataset_dir COCO_dataset/coco_test
+    --dataset_dir toydataset/COCO_dataset/coco_test
 ```
 
 ```bash
 python rq3_measure_hash_bit_entropy.py \
     --hash_type corephash \
-    --dataset_dir COCO_dataset/coco_test \
+    --dataset_dir toydataset/COCO_dataset/coco_test \
     --output_file my_corephash_entropy.txt
 ```
 
@@ -210,7 +221,7 @@ This script is PDQ-only. It does not perform grid search and does not accept a h
 python rq4_sensitivity_analysis_different_k.py \
     --config hashes/CORE-PHash/optimal_PDQ_config.json \
     --k 90 \
-    --image_dir ImageNet_dataset/imagenet_val
+    --image_dir toydataset/ImageNet_dataset/imagenet_val
 ```
 
 ### Arguments
@@ -225,7 +236,7 @@ The provided configs use `cuda`, which selects the default visible CUDA device. 
 CUDA_VISIBLE_DEVICES=1 python rq4_sensitivity_analysis_different_k.py \
     --config hashes/CORE-PHash/optimal_PDQ_config.json \
     --k 90 \
-    --image_dir ImageNet_dataset/imagenet_val
+    --image_dir toydataset/ImageNet_dataset/imagenet_val
 ```
 
 If your machine has no CUDA GPU, edit the `train.device` field in `hashes/CORE-PHash/optimal_PDQ_config.json` to `cpu`. If you use the pHash config, make the same change in `hashes/CORE-PHash/optimal_pHash_config.json`.
@@ -235,7 +246,7 @@ If your machine has no CUDA GPU, edit the `train.device` field in `hashes/CORE-P
 `rq4_sensitivity_analysis_different_k.py` expects the config JSON to include:
 
 - a `pdq` section with `key` and `drop_DC`
-- a `data` section with `train_data_dir`, `train_max_images`, `val_data_dir`, `val_max_images`, `test_data_dir`, and `test_max_images`. The provided configs use `ImageNet_dataset/imagenet_database/` for training and `ImageNet_dataset/imagenet_val/` for validation/testing.
+- a `data` section with `train_data_dir`, `train_max_images`, `val_data_dir`, `val_max_images`, `test_data_dir`, and `test_max_images`. For artifact-scale runs, use `toydataset/ImageNet_dataset/imagenet_database/` for training and `toydataset/ImageNet_dataset/imagenet_val/` for validation/testing.
 - a `train` section with `device`, `init`, `verbose_every`, and `save_best_path`
 - a `train_params_by_img_size` section containing a `512x512` entry with `steps`, `lr`, `tau_rank`, and `tau_select`
 
@@ -253,7 +264,7 @@ After obtaining the learned redistribution matrix `results/RQ4/optimal_R_k_<k>.n
 ```bash
 python rq1_certified_bound.py \
     --bound_type evasion \
-    --image_dir COCO_dataset/coco_test
+    --image_dir toydataset/COCO_dataset/coco_test
 ```
 
 You can do the same for `--bound_type collision`.
