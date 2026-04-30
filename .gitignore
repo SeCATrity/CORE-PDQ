@@ -10,11 +10,11 @@ __pycache__/
 .ipynb_checkpoints/
 
 # local datasets
-COCO_dataset/
-ImageNet_dataset/
+#COCO_dataset/
+#ImageNet_dataset/
 
 # generated experiment outputs
-results/
+#results/
 eval_results/
 hash_efficiency_results.txt
 
