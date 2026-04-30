@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "rdphash": {
+      "1.0": {
+        "avg_flipped_bits": 30.24,
+        "sample_count": 2000
+      },
+      "2.0": {
+        "avg_flipped_bits": 29.58,
+        "sample_count": 2000
+      },
+      "3.0": {
+        "avg_flipped_bits": 29.1,
+        "sample_count": 2000
+      },
+      "4.0": {
+        "avg_flipped_bits": 28.718,
+        "sample_count": 2000
+      },
+      "5.0": {
+        "avg_flipped_bits": 28.373,
+        "sample_count": 2000
+      }
+    }
+  }
+}
