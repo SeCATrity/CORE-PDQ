@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "kalahash": {
+      "1.0": {
+        "avg_flipped_bits": 67.29797979797979,
+        "sample_count": 198
+      },
+      "2.0": {
+        "avg_flipped_bits": 41.282828282828284,
+        "sample_count": 198
+      },
+      "3.0": {
+        "avg_flipped_bits": 30.035353535353536,
+        "sample_count": 198
+      },
+      "4.0": {
+        "avg_flipped_bits": 24.78787878787879,
+        "sample_count": 198
+      },
+      "5.0": {
+        "avg_flipped_bits": 21.747474747474747,
+        "sample_count": 198
+      }
+    }
+  }
+}

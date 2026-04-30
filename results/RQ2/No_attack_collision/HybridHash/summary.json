@@ -1,0 +1,10 @@
+{
+  "imagenet_val": {
+    "hybridhash": {
+      "0.0": {
+        "avg_flipped_bits": 76.1125,
+        "sample_count": 2000
+      }
+    }
+  }
+}
