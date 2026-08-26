@@ -1,4 +1,4 @@
-# CORE-PHash
+# CORE-PDQ
 
 This repository contains the **CORE-PHash** artifact and the scripts used to evaluate the different research questions (RQs).
 
