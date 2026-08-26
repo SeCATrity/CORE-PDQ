@@ -1,6 +1,6 @@
 # CORE-PDQ
 
-This repository contains the **CORE-PHash** artifact and the scripts used to evaluate the different research questions (RQs).
+This repository contains the **CORE-PDQ** artifact and the scripts used to evaluate the different research questions (RQs).
 
 This artifact includes toy dataset subsets for quick reproduction. Use the datasets
 under `toydataset/` instead of downloading external dataset archives:
