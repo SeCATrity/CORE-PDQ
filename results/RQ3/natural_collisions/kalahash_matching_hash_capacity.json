@@ -1,0 +1,42 @@
+{
+  "capacity_estimate_note": "Equation (3) is not applied to threshold-based matching collisions.",
+  "checkpoints": [
+    {
+      "num_hash_pairs_evaluated": 0,
+      "num_illegitimate_collisions": 0
+    },
+    {
+      "num_hash_pairs_evaluated": 250000,
+      "num_illegitimate_collisions": 90072
+    },
+    {
+      "num_hash_pairs_evaluated": 500000,
+      "num_illegitimate_collisions": 179817
+    },
+    {
+      "num_hash_pairs_evaluated": 750000,
+      "num_illegitimate_collisions": 269612
+    },
+    {
+      "num_hash_pairs_evaluated": 1000000,
+      "num_illegitimate_collisions": 359507
+    }
+  ],
+  "collision_mode": "matching",
+  "digest_length": 256,
+  "digest_unit": "bits",
+  "distance_metric": "hamming",
+  "effective_binary_hash_length": null,
+  "hash_type": "kalahash",
+  "illegitimate_collision_rate": 0.359507,
+  "matching_threshold": 73,
+  "num_colliding_hashes_observed": 176046,
+  "num_hash_pairs_evaluated": 1000000,
+  "num_hashes": 202249,
+  "num_illegitimate_collisions": 359507,
+  "num_skipped_images": 0,
+  "pair_sampling": "uniform_without_replacement",
+  "pair_seed": 2026,
+  "skipped_images": [],
+  "total_possible_hash_pairs": 20452227876
+}
