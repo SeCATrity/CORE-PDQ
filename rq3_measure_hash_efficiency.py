@@ -6,6 +6,7 @@ import resource
 import sys
 import time
 import traceback
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
@@ -13,15 +14,20 @@ import torch
 
 from deep_hash_wrapper import SUPPORTED_HASH_TYPES as DEEP_HASH_TYPES
 from deep_hash_wrapper import compute_hash_from_array
-from hash_wrapper import UnifiedHashWrapper
+from hash_wrapper import (
+    CertPHash,
+    UnifiedHashWrapper,
+    _resolve_optional_device,
+    resnet,
+    resnet_v5,
+    transforms,
+)
 
 
 DCCP_Q_PATH = {
     "corepdq": "hashes/CORE-PHash/PDQ_redistribution.npy",
-    "corephash": "hashes/CORE-PHash/pHash_redistribution.npy",
     "pdq": None,
-    "phash": None,
-    "certphash": None,
+    "certphash_pdq": "hashes/CertPhash/train_verify/saved_models/certphash_pdq.pth",
 }
 
 CLASSICAL_HASH_TYPES = set(DCCP_Q_PATH.keys())
@@ -65,8 +71,12 @@ def build_classical_wrapper(hash_type, device):
     if hash_key not in CLASSICAL_HASH_TYPES:
         raise ValueError(f"Unsupported classical hash type '{hash_type}'.")
 
-    if hash_key == "certphash":
-        return UnifiedHashWrapper(method="certphash", Q_path=DCCP_Q_PATH[hash_key], device=device)
+    if hash_key.startswith("certphash"):
+        return build_certphash_base_wrapper(
+            hash_key,
+            model_path=DCCP_Q_PATH[hash_key],
+            device=device,
+        )
 
     mode = "core" if hash_key.startswith("core") else "basic"
     method = hash_key[4:] if hash_key.startswith("core") else hash_key
@@ -78,13 +88,84 @@ def build_classical_wrapper(hash_type, device):
     )
 
 
+def build_certphash_base_wrapper(hash_type, model_path, device):
+    hash_key = str(hash_type).lower()
+    certphash_hash_type = "pdq"
+    if hash_key in {"certphash_photodna", "certphash_coco"}:
+        certphash_hash_type = "photodna"
+    elif model_path is not None and any(
+        token in str(model_path).lower() for token in ("photodna", "coco")
+    ):
+        certphash_hash_type = "photodna"
+
+    resolved_device = _resolve_optional_device(device)
+    engine = CertPHash.__new__(CertPHash)
+    engine.hash_type = certphash_hash_type
+    engine.device = resolved_device
+
+    if certphash_hash_type == "pdq":
+        engine.dim = 28
+        engine.model = resnet(in_ch=1, in_dim=engine.dim)
+        engine.tfm = transforms.Compose(
+            [
+                transforms.Resize((engine.dim, engine.dim)),
+                transforms.ConvertImageDtype(torch.float32),
+            ]
+        )
+        engine.conversion = engine.post_pdq
+    else:
+        engine.dim = 64
+        engine.model = resnet_v5(num_classes=144, bn=True, input_dim=engine.dim)
+        mean = torch.tensor([0.485, 0.456, 0.406])
+        std = torch.tensor([0.229, 0.224, 0.225])
+        engine.tfm = transforms.Compose(
+            [
+                transforms.Resize((engine.dim, engine.dim)),
+                transforms.ConvertImageDtype(torch.float32),
+                transforms.Normalize(mean=mean, std=std),
+            ]
+        )
+        engine.conversion = engine.tensor_to_hash
+
+    checkpoint = model_path
+    if checkpoint is None:
+        checkpoint = "hashes/CertPhash/train_verify/saved_models/certphash_pdq.pth"
+    state_dict = torch.load(checkpoint, map_location=engine.device)
+    engine.model.load_state_dict(state_dict)
+    del state_dict
+    engine.model.to(engine.device)
+    engine.model.eval()
+
+    return SimpleNamespace(engine=engine)
+
+
+def compute_certphash_base_hash(wrapper, image):
+    engine = wrapper.engine
+    processed_image = engine.downsample(image, use_matrix=False)
+
+    if engine.hash_type == "photodna":
+        tensor_image = torch.from_numpy(processed_image).permute(2, 0, 1)
+    else:
+        tensor_image = torch.from_numpy(processed_image).unsqueeze(0)
+
+    tensor_image = engine.tfm(tensor_image).to(engine.device).unsqueeze(0)
+    with torch.no_grad():
+        output = engine.model(tensor_image.float())
+        digest = engine.conversion(output)
+    return digest, None
+
+
 def prepare_benchmark_inputs(hash_type, images, device):
     hash_key = hash_type.lower()
     if hash_key in CLASSICAL_HASH_TYPES:
         wrapper = build_classical_wrapper(hash_key, device=device)
 
-        def runner(prepared_image):
-            return wrapper.get_hash(prepared_image)
+        if hash_key.startswith("certphash"):
+            def runner(prepared_image):
+                return compute_certphash_base_hash(wrapper, prepared_image)
+        else:
+            def runner(prepared_image):
+                return wrapper.get_hash(prepared_image)
 
         return runner, images
 
@@ -126,6 +207,18 @@ def maxrss_bytes():
     return int(usage) * 1024
 
 
+def current_rss_bytes():
+    if sys.platform.startswith("linux"):
+        try:
+            with open("/proc/self/status", "r", encoding="utf-8") as handle:
+                for line in handle:
+                    if line.startswith("VmRSS:"):
+                        return int(line.split()[1]) * 1024
+        except OSError:
+            pass
+    return maxrss_bytes()
+
+
 def format_mb(value_bytes):
     return float(value_bytes) / (1024.0 * 1024.0)
 
@@ -136,16 +229,6 @@ def benchmark_hash_on_device(hash_type, dataset_dir, device):
         raise ValueError(f"No valid images found under dataset_dir: {dataset_dir}")
 
     images = load_rgb_images(image_paths)
-    runner, prepared_inputs = prepare_benchmark_inputs(hash_type, images, device=device)
-
-    if not prepared_inputs:
-        raise ValueError(f"No prepared benchmark inputs were created for hash '{hash_type}'.")
-
-    if device.startswith("cuda"):
-        torch.cuda.synchronize(device)
-    runner(prepared_inputs[0])
-    if device.startswith("cuda"):
-        torch.cuda.synchronize(device)
 
     gc.collect()
 
@@ -159,6 +242,18 @@ def benchmark_hash_on_device(hash_type, dataset_dir, device):
         torch.cuda.synchronize(device)
 
     baseline_rss_bytes = maxrss_bytes()
+    baseline_current_rss_bytes = current_rss_bytes()
+
+    runner, prepared_inputs = prepare_benchmark_inputs(hash_type, images, device=device)
+
+    if not prepared_inputs:
+        raise ValueError(f"No prepared benchmark inputs were created for hash '{hash_type}'.")
+
+    if device.startswith("cuda"):
+        torch.cuda.synchronize(device)
+    runner(prepared_inputs[0])
+    if device.startswith("cuda"):
+        torch.cuda.synchronize(device)
 
     start_time = time.perf_counter()
     for prepared_image in prepared_inputs:
@@ -167,7 +262,11 @@ def benchmark_hash_on_device(hash_type, dataset_dir, device):
         torch.cuda.synchronize(device)
     elapsed_seconds = time.perf_counter() - start_time
 
-    cpu_peak_delta_bytes = max(0, maxrss_bytes() - baseline_rss_bytes)
+    cpu_peak_delta_bytes = max(
+        0,
+        maxrss_bytes() - baseline_rss_bytes,
+        current_rss_bytes() - baseline_current_rss_bytes,
+    )
 
     gpu_peak_allocated_bytes = None
     gpu_peak_reserved_bytes = None
@@ -264,7 +363,11 @@ def parse_args():
     parser.add_argument(
         "--hash_type",
         required=True,
-        help="Hash type to benchmark. Supported: pdq, phash, certphash, corepdq, corephash, neuralhash, kalahash, dinohash, hybridhash",
+        help=(
+            "Hash type to benchmark. Supported: pdq, phash, certphash, "
+            "certphash_pdq, certphash_photodna, corepdq, corephash, "
+            "neuralhash, kalahash, dinohash, hybridhash"
+        ),
     )
     parser.add_argument(
         "--dataset_dir",
@@ -273,7 +376,7 @@ def parse_args():
     )
     parser.add_argument(
         "--output_file",
-        default=os.path.join("results", "RQ3", "efficiency", "hash_efficiency_results.txt"),
+        default="hash_efficiency_results.txt",
         help="Text log file to append benchmark results to.",
     )
     parser.add_argument(
