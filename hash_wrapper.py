@@ -36,13 +36,9 @@ def _torch_midpoint_median(values: torch.Tensor) -> torch.Tensor:
         return sorted_vals[mid]
     return (sorted_vals[mid - 1] + sorted_vals[mid]) / 2.0
 
-# %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
 class pHash:
     def __init__(self, img_size=(128,128),redistribute=True,key="This is the key!",drop_DC=True,Q_path=None, device=None):
-        '''
-        drop_DC = True: we only redistribute 63 DCT coefficients (excluding DC component)
-        drop_DC = False: we distribute all the 64 DCT coefficients
-        '''
         self.key, self.Q_path = key, Q_path
         self.WIDTH, self.HEIGHT = img_size
         self.redistribute, self.drop_DC = redistribute, drop_DC
@@ -62,7 +58,7 @@ class pHash:
             cached = torch.as_tensor(weight_matrix, dtype=torch.float64, device=device)
             self._weight_tensor_cache[cache_key] = cached
         return cached
-    # ----------------------------------------------------------------------------------------------------------  
+    
     def build_grayscale_matrix(self, weights=(0.299, 0.587, 0.114), order="channel_major"):
         H, W = 32, 32
         n = H * W
@@ -396,13 +392,21 @@ class PDQ:
         target_height, target_width = self._thumbnail_size_cuda(input_height, input_width)
 
         if (target_height, target_width) != (input_height, input_width):
-            image_tensor = F.interpolate(
-                image_tensor,
+            interpolate_kwargs = dict(
                 size=(target_height, target_width),
                 mode="bicubic",
                 align_corners=False,
-                antialias=True,
             )
+            try:
+                image_tensor = F.interpolate(
+                    image_tensor,
+                    antialias=True,
+                    **interpolate_kwargs,
+                )
+            except TypeError as exc:
+                if "antialias" not in str(exc):
+                    raise
+                image_tensor = F.interpolate(image_tensor, **interpolate_kwargs)
 
         luma = (
             0.299 * image_tensor[:, 0, :, :]
@@ -960,7 +964,7 @@ class CertPHash:
         tensor_img = self.tfm(tensor_img).to(self.device)
         tensor_img = tensor_img.unsqueeze(0)
 
-        with torch.inference_mode():
+        with torch.no_grad():
             y = self.bounded_model(tensor_img.float())
             y = self.conversion(y)
         return y, None
@@ -970,6 +974,7 @@ def hamming_distance(h1: np.ndarray, h2: np.ndarray) -> int:
 
 
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# 3. Integrated Hash Evaluator
 class UnifiedHashWrapper:
     def __init__(self, img_size=(128,128), method='pdq', mode='basic', key="This is the key!", Q_path=None, device=None):
         self.method = method
@@ -982,11 +987,17 @@ class UnifiedHashWrapper:
             self.engine = PDQ(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
         elif method == 'phash':
             self.engine = pHash(img_size, redistribute=redistribute, key=key, drop_DC=drop_DC, Q_path=Q_path, device=device)
-        elif method == 'certphash':
+        elif method in ('certphash', 'certphash_pdq', 'certphash_photodna', 'certphash_coco'):
+            certphash_hash_type = 'pdq'
+            if method in ('certphash_photodna', 'certphash_coco'):
+                certphash_hash_type = 'photodna'
+            elif Q_path is not None and any(token in str(Q_path).lower() for token in ('photodna', 'coco')):
+                certphash_hash_type = 'photodna'
+
             if Q_path is not None:
-                self.engine = CertPHash(model_path=Q_path, device=device)
+                self.engine = CertPHash(hash_type=certphash_hash_type, model_path=Q_path, device=device)
             else:
-                self.engine = CertPHash(device=device)
+                self.engine = CertPHash(hash_type=certphash_hash_type, device=device)
         else:
             raise ValueError(f"Unknown method: {method}")
 
@@ -995,6 +1006,7 @@ class UnifiedHashWrapper:
         return self.engine.compute_digest(luma, use_matrix = False)
     
     def get_hash_low(self, luma_64: np.ndarray) -> np.ndarray:
+        
         img_u8 = np.clip(luma_64, 0, 255).round().astype(np.uint8)
 
         return self.engine.compute_digest(img_u8, use_matrix = False)
