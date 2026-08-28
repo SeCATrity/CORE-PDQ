@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "certphash_pdq": {
+      "1.0": {
+        "avg_flipped_bits": 101.2,
+        "sample_count": 100
+      },
+      "2.0": {
+        "avg_flipped_bits": 87.3,
+        "sample_count": 100
+      },
+      "3.0": {
+        "avg_flipped_bits": 78.44,
+        "sample_count": 100
+      },
+      "4.0": {
+        "avg_flipped_bits": 72.14,
+        "sample_count": 100
+      },
+      "5.0": {
+        "avg_flipped_bits": 66.87,
+        "sample_count": 100
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "corepdq": {
+      "1.0": {
+        "avg_flipped_bits": 111.58,
+        "sample_count": 100
+      },
+      "2.0": {
+        "avg_flipped_bits": 97.74,
+        "sample_count": 100
+      },
+      "3.0": {
+        "avg_flipped_bits": 73.86,
+        "sample_count": 100
+      },
+      "4.0": {
+        "avg_flipped_bits": 58.16,
+        "sample_count": 100
+      },
+      "5.0": {
+        "avg_flipped_bits": 49.14,
+        "sample_count": 100
+      }
+    }
+  }
+}

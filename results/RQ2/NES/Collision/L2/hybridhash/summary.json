@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "hybridhash": {
+      "1.0": {
+        "avg_flipped_bits": 48.71,
+        "sample_count": 100
+      },
+      "2.0": {
+        "avg_flipped_bits": 45.52,
+        "sample_count": 100
+      },
+      "3.0": {
+        "avg_flipped_bits": 46.24,
+        "sample_count": 100
+      },
+      "4.0": {
+        "avg_flipped_bits": 43.82,
+        "sample_count": 100
+      },
+      "5.0": {
+        "avg_flipped_bits": 44.78,
+        "sample_count": 100
+      }
+    }
+  }
+}

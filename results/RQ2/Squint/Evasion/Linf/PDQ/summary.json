@@ -1,0 +1,10 @@
+{
+  "imagenet_val": {
+    "pdq": {
+      "90.0": {
+        "avg_flipped_bits": 92.0,
+        "sample_count": 100
+      }
+    }
+  }
+}

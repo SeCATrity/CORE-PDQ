@@ -1,0 +1,10 @@
+{
+  "imagenet_val": {
+    "corepdq": {
+      "88.0": {
+        "avg_flipped_bits": 90.0,
+        "sample_count": 100
+      }
+    }
+  }
+}

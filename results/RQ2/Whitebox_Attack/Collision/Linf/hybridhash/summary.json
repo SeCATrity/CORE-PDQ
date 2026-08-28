@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "hybridhash": {
+      "0.00392156862745098": {
+        "avg_flipped_bits": 5.173913043478261,
+        "sample_count": 138
+      },
+      "0.00784313725490196": {
+        "avg_flipped_bits": 1.53,
+        "sample_count": 100
+      },
+      "0.023529411764705882": {
+        "avg_flipped_bits": 0.78,
+        "sample_count": 100
+      },
+      "0.01568627450980392": {
+        "avg_flipped_bits": 0.66,
+        "sample_count": 100
+      },
+      "0.03137254901960784": {
+        "avg_flipped_bits": 0.58,
+        "sample_count": 100
+      }
+    }
+  }
+}

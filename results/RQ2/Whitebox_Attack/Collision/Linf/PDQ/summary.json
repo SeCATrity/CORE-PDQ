@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "pdq": {
+      "0.00392156862745098": {
+        "avg_flipped_bits": 119.42,
+        "sample_count": 100
+      },
+      "0.00784313725490196": {
+        "avg_flipped_bits": 110.28,
+        "sample_count": 100
+      },
+      "0.023529411764705882": {
+        "avg_flipped_bits": 82.04,
+        "sample_count": 100
+      },
+      "0.01568627450980392": {
+        "avg_flipped_bits": 99.08,
+        "sample_count": 100
+      },
+      "0.03137254901960784": {
+        "avg_flipped_bits": 70.64,
+        "sample_count": 100
+      }
+    }
+  }
+}

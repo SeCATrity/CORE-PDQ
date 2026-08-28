@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "neuralhash": {
+      "1.0": {
+        "avg_flipped_bits": 98.49,
+        "sample_count": 100
+      },
+      "2.0": {
+        "avg_flipped_bits": 94.64,
+        "sample_count": 100
+      },
+      "3.0": {
+        "avg_flipped_bits": 89.34,
+        "sample_count": 100
+      },
+      "4.0": {
+        "avg_flipped_bits": 91.66,
+        "sample_count": 100
+      },
+      "5.0": {
+        "avg_flipped_bits": 88.85,
+        "sample_count": 100
+      }
+    }
+  }
+}

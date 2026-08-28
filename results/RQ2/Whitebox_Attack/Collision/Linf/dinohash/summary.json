@@ -1,0 +1,26 @@
+{
+  "imagenet_val": {
+    "dinohash": {
+      "0.00392156862745098": {
+        "avg_flipped_bits": 32.77,
+        "sample_count": 100
+      },
+      "0.00784313725490196": {
+        "avg_flipped_bits": 8.85,
+        "sample_count": 100
+      },
+      "0.023529411764705882": {
+        "avg_flipped_bits": 0.37,
+        "sample_count": 100
+      },
+      "0.01568627450980392": {
+        "avg_flipped_bits": 1.51,
+        "sample_count": 100
+      },
+      "0.03137254901960784": {
+        "avg_flipped_bits": 0.1,
+        "sample_count": 100
+      }
+    }
+  }
+}
