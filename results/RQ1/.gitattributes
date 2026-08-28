@@ -1,0 +1,2 @@
+collision_bounds.csv filter=lfs diff=lfs merge=lfs -text
+collision_bounds.csv.zip filter=lfs diff=lfs merge=lfs -text
