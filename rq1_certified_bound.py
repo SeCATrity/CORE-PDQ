@@ -5,22 +5,23 @@ from typing import Optional
 
 import numpy as np
 from PIL import Image
+import scipy.sparse as sp
 
 
 REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_IMAGE_DIR = os.path.join(REPO_ROOT, "toydataset", "COCO_dataset", "coco_test")
+DEFAULT_IMAGE_DIR = os.path.join(REPO_ROOT, "toydataset", "ImageNet_dataset", "imagenet_val")
 DEFAULT_IMG_SIZE = (256, 256)
-DEFAULT_THRESHOLDS = {"phash": 24, "rdphash": 20, "pdq": 90, "rdpdq": 88}
+DEFAULT_THRESHOLDS = {"pdq": 90, "corepdq": 88}
 DEFAULT_Q_PATHS = {
-    "rdphash": "hashes/CORE-PHash/pHash_redistribution.npy",
-    "rdpdq": "hashes/CORE-PHash/PDQ_redistribution.npy",
+    "corepdq": "hashes/CORE-PDQ/PDQ_redistribution.npy",
 }
-SCHEME_ORDER = ["phash", "rdphash", "pdq", "rdpdq"]
+SCHEME_ORDER = ["pdq", "corepdq"]
+BOUND_NORMS = ("l2", "linf")
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Measure RQ1 evasion or collision bounds for classical hashes.",
+        description="Measure RQ1 evasion or collision bounds for PDQ and CORE-PDQ.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
@@ -32,12 +33,13 @@ def parse_args():
     parser.add_argument(
         "--image_dir",
         default=DEFAULT_IMAGE_DIR,
-        help="Directory containing evaluation images.",
+        metavar="DIR",
+        help="Evaluation-image directory.",
     )
     parser.add_argument(
         "--output_csv",
         default=None,
-        help="Output CSV path. Defaults to results/RQ1/<bound_type>_bounds.csv.",
+        help="Output CSV path. Defaults to results/<bound_type>_bounds.csv.",
     )
     parser.add_argument(
         "--max_images",
@@ -50,7 +52,7 @@ def parse_args():
 
 def resolve_output_csv(bound_type: str, output_csv: Optional[str]) -> str:
     if output_csv is None:
-        resolved = os.path.join("results", "RQ1", f"{bound_type}_bounds.csv")
+        resolved = os.path.join("results", f"{bound_type}_bounds.csv")
     else:
         resolved = output_csv
 
@@ -68,32 +70,54 @@ def spectral_norm(matrix) -> float:
     return float(singular_values[0])
 
 
-def build_schemes(img_size):
-    from hash_wrapper import PDQ, pHash
+def induced_inf_norm(matrix) -> float:
+    if sp.issparse(matrix):
+        row_sums = np.asarray(np.abs(matrix).sum(axis=1)).reshape(-1)
+    else:
+        row_sums = np.sum(np.abs(np.asarray(matrix)), axis=1)
+    return float(np.max(row_sums))
 
-    phash = pHash(img_size, redistribute=False, key=" ", drop_DC=False, Q_path=None)
-    rdphash = pHash(
-        img_size,
-        redistribute=True,
-        key=" ",
-        drop_DC=True,
-        Q_path=DEFAULT_Q_PATHS["rdphash"],
-    )
+
+def max_pairwise_row_norms(matrix, ord_value) -> np.ndarray:
+    rows = matrix.toarray() if sp.issparse(matrix) else np.asarray(matrix)
+    rows = np.asarray(rows, dtype=np.float64)
+
+    max_norms = np.empty(rows.shape[0], dtype=np.float64)
+    for i, row in enumerate(rows):
+        max_norms[i] = np.max(
+            np.linalg.norm(rows - row, ord=ord_value, axis=1)
+        )
+    return max_norms
+
+
+def build_norm_data(evaluator):
+    return {
+        "l2": {
+            "relative_row_norms": max_pairwise_row_norms(evaluator.W, ord_value=2),
+            "p_norm": spectral_norm(evaluator.P),
+        },
+        "linf": {
+            "relative_row_norms": max_pairwise_row_norms(evaluator.W, ord_value=1),
+            "p_norm": induced_inf_norm(evaluator.P),
+        },
+    }
+
+
+def build_schemes(img_size):
+    from hash_wrapper import PDQ
 
     pdq = PDQ(img_size, redistribute=False, key=" ", drop_DC=False, Q_path=None)
-    rdpdq = PDQ(
+    corepdq = PDQ(
         img_size,
         redistribute=True,
         key=" ",
         drop_DC=True,
-        Q_path=DEFAULT_Q_PATHS["rdpdq"],
+        Q_path=DEFAULT_Q_PATHS["corepdq"],
     )
 
     return {
-        "phash": (phash, spectral_norm(phash.P)),
-        "rdphash": (rdphash, spectral_norm(rdphash.P)),
-        "pdq": (pdq, spectral_norm(pdq.P)),
-        "rdpdq": (rdpdq, spectral_norm(rdpdq.P)),
+        "pdq": (pdq, build_norm_data(pdq)),
+        "corepdq": (corepdq, build_norm_data(corepdq)),
     }
 
 
@@ -110,8 +134,6 @@ def load_resized_rgb_images(image_dir: str, image_names, img_size):
     for img_name in image_names:
         img_path = os.path.join(image_dir, img_name)
         try:
-            # Intentionally resize first so every bound is computed for the same
-            # fixed hash pipeline and runtime stays predictable.
             img = Image.open(img_path).convert("RGB").resize(img_size)
             images[img_name] = np.array(img)
         except Exception as exc:
@@ -123,7 +145,7 @@ def precompute_hash_outputs(images, schemes):
     outputs = {}
     for img_name, img_arr in images.items():
         scheme_outputs = {}
-        for scheme_name, (evaluator, _p_norm) in schemes.items():
+        for scheme_name, (evaluator, _norm_data) in schemes.items():
             processed_img = evaluator.downsample(img_arr, use_matrix=False)
             digest, coefficients = evaluator.compute_digest(processed_img, use_matrix=False)
             scheme_outputs[scheme_name] = (
@@ -142,62 +164,110 @@ def differing_indices(arr1, arr2):
     return np.where(arr1 != arr2)[0]
 
 
-def evasion_bound_from_coefficients(coefficients, threshold, p_norm):
+def per_bit_bounds(coefficients, lp_norm, norm_data=None):
+    coefficients = np.asarray(coefficients).reshape(-1)
     thresh = np.median(coefficients)
-    margins = np.sort(np.abs(coefficients - thresh))
+    margins = np.abs(coefficients - thresh)
 
-    # Matching is defined as Hamming distance <= threshold. Starting from
-    # distance 0, evasion requires threshold + 1 flips, which is zero-based
-    # index `threshold` in the sorted margin array.
-    if threshold >= len(margins):
+    if lp_norm not in BOUND_NORMS:
+        raise ValueError(f"Unsupported lp norm: {lp_norm}")
+
+    norm_data = dict(norm_data)
+    relative_row_norms = np.asarray(
+        norm_data["relative_row_norms"], dtype=np.float64
+    ).reshape(-1)
+    p_norm = float(norm_data["p_norm"])
+    if coefficients.shape != relative_row_norms.shape:
         raise ValueError(
-            f"Threshold {threshold} exceeds the available digest length {len(margins)}."
+            f"Coefficient length {len(coefficients)} does not match row norm "
+            f"length {len(relative_row_norms)}."
         )
-    return float(margins[threshold] / (2 * p_norm))
+    if p_norm <= 0:
+        raise ValueError("Preprocessing operator norm must be positive.")
+
+    denominator = relative_row_norms * p_norm
+    if np.any(denominator <= 0):
+        raise ValueError("Relative row norm denominator must be positive.")
+
+    bounds = margins / denominator
+    if lp_norm == "linf":
+        bounds = 255.0 * bounds
+    return bounds
 
 
-def collision_bound_from_coefficients(src_digest, tar_digest, src_coefficients, threshold, p_norm):
+def evasion_bound_from_coefficients(coefficients, threshold, lp_norm, norm_data=None):
+    bounds = np.sort(per_bit_bounds(coefficients, lp_norm, norm_data))
+
+    if threshold >= len(bounds):
+        raise ValueError(
+            f"Threshold {threshold} exceeds the available digest length {len(bounds)}."
+        )
+    return float(bounds[threshold])
+
+
+def collision_bound_from_coefficients(
+    src_digest,
+    tar_digest,
+    src_coefficients,
+    threshold,
+    lp_norm,
+    norm_data=None,
+):
     different_bits = differing_indices(src_digest, tar_digest)
 
     if len(different_bits) <= threshold:
         return 0.0
 
     num_bits_to_flip = len(different_bits) - threshold
-
-    src_thresh = np.median(src_coefficients)
-    src_margins = np.abs(src_coefficients - src_thresh)
-    src_margins_to_flip = np.sort(src_margins[different_bits])
-    return float(src_margins_to_flip[num_bits_to_flip - 1] / (2 * p_norm))
+    src_bounds = per_bit_bounds(src_coefficients, lp_norm, norm_data)
+    src_bounds_to_flip = np.sort(src_bounds[different_bits])
+    return float(src_bounds_to_flip[num_bits_to_flip - 1])
 
 
 def report_bound(scheme_name: str, bound: float) -> float:
     return float(bound)
 
 
+def scheme_bound_headers():
+    headers = []
+    for scheme_name in SCHEME_ORDER:
+        headers.extend([scheme_name, f"{scheme_name}_linf"])
+    return headers
+
+
+def append_scheme_bounds(row, scheme_name, bound_fn):
+    for lp_norm in BOUND_NORMS:
+        row.append(report_bound(scheme_name, bound_fn(lp_norm)))
+
+
 def write_evasion_bounds(writer, image_names, outputs, schemes):
-    writer.writerow(["Image"] + SCHEME_ORDER)
+    writer.writerow(["Image"] + scheme_bound_headers())
 
     for img_name in image_names:
         if img_name not in outputs:
             continue
 
-        row = [img_name]
+        row = [os.path.basename(str(img_name))]
         for scheme_name in SCHEME_ORDER:
             _digest, coefficients = outputs[img_name][scheme_name]
-            _evaluator, p_norm = schemes[scheme_name]
-            bound = evasion_bound_from_coefficients(
-                coefficients=coefficients,
-                threshold=DEFAULT_THRESHOLDS[scheme_name],
-                p_norm=p_norm,
-            )
-            row.append(report_bound(scheme_name, bound))
+            _evaluator, norm_data_by_lp = schemes[scheme_name]
+
+            def bound_fn(lp_norm):
+                return evasion_bound_from_coefficients(
+                    coefficients=coefficients,
+                    threshold=DEFAULT_THRESHOLDS[scheme_name],
+                    lp_norm=lp_norm,
+                    norm_data=norm_data_by_lp.get(lp_norm),
+                )
+
+            append_scheme_bounds(row, scheme_name, bound_fn)
 
         writer.writerow(row)
         print("Saved:", img_name)
 
 
 def write_collision_bounds(writer, image_names, outputs, schemes):
-    writer.writerow(["source image", "target image"] + SCHEME_ORDER)
+    writer.writerow(["source image", "target image"] + scheme_bound_headers())
 
     processed = set()
     for source_img in image_names:
@@ -210,39 +280,39 @@ def write_collision_bounds(writer, image_names, outputs, schemes):
             if target_img in processed or target_img not in outputs:
                 continue
 
-            row_forward = [source_img, target_img]
-            row_backward = [target_img, source_img]
+            source_name = os.path.basename(str(source_img))
+            target_name = os.path.basename(str(target_img))
+            row_forward = [source_name, target_name]
+            row_backward = [target_name, source_name]
 
             for scheme_name in SCHEME_ORDER:
                 src_digest, src_coefficients = outputs[source_img][scheme_name]
                 tar_digest, tar_coefficients = outputs[target_img][scheme_name]
-                _evaluator, p_norm = schemes[scheme_name]
+                _evaluator, norm_data_by_lp = schemes[scheme_name]
                 threshold = DEFAULT_THRESHOLDS[scheme_name]
 
-                row_forward.append(
-                    report_bound(
-                        scheme_name,
-                        collision_bound_from_coefficients(
+                def forward_bound_fn(lp_norm):
+                    return collision_bound_from_coefficients(
                         src_digest=src_digest,
                         tar_digest=tar_digest,
                         src_coefficients=src_coefficients,
                         threshold=threshold,
-                        p_norm=p_norm,
-                        ),
+                        lp_norm=lp_norm,
+                        norm_data=norm_data_by_lp.get(lp_norm),
                     )
-                )
-                row_backward.append(
-                    report_bound(
-                        scheme_name,
-                        collision_bound_from_coefficients(
+
+                def backward_bound_fn(lp_norm):
+                    return collision_bound_from_coefficients(
                         src_digest=tar_digest,
                         tar_digest=src_digest,
                         src_coefficients=tar_coefficients,
                         threshold=threshold,
-                        p_norm=p_norm,
-                        ),
+                        lp_norm=lp_norm,
+                        norm_data=norm_data_by_lp.get(lp_norm),
                     )
-                )
+
+                append_scheme_bounds(row_forward, scheme_name, forward_bound_fn)
+                append_scheme_bounds(row_backward, scheme_name, backward_bound_fn)
 
             writer.writerow(row_forward)
             writer.writerow(row_backward)
