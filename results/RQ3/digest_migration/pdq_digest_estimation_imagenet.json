@@ -1,0 +1,60 @@
+{
+  "threshold_metrics": {
+    "50": {
+      "TPR": 0.4701834862385321,
+      "FPR": 0.0001,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.0013
+    },
+    "55": {
+      "TPR": 0.6320081549439348,
+      "FPR": 0.0001,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.0019
+    },
+    "60": {
+      "TPR": 0.8249235474006116,
+      "FPR": 0.0001,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.0044
+    },
+    "65": {
+      "TPR": 0.9054536187563711,
+      "FPR": 0.0005,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.0066
+    },
+    "70": {
+      "TPR": 0.9663608562691132,
+      "FPR": 0.0024,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.0118
+    },
+    "75": {
+      "TPR": 0.9839449541284404,
+      "FPR": 0.006,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.017
+    },
+    "80": {
+      "TPR": 0.9954128440366973,
+      "FPR": 0.0172,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.0286
+    },
+    "85": {
+      "TPR": 0.9977064220183486,
+      "FPR": 0.0339,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.0403
+    },
+    "90": {
+      "TPR": 0.9989806320081549,
+      "FPR": 0.0662,
+      "exact_digest_TPR": 1.0,
+      "exact_digest_FPR": 0.0656
+    }
+  },
+  "overall_estimation_bit_accuracy": 0.7964529179408767,
+  "average_bit_estimation_confidence": 0.7775206194569367
+}
