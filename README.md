@@ -64,11 +64,11 @@ unzip results/RQ3/natural_collisions/collision_bounds.csv.zip \
     -d results/RQ3/natural_collisions
 ```
 
-The RQ2 directory contains saved results for NES, SQUINT, and white-box attacks under both evasion and targeted-collision goals and under both `L2` and `Linf` constraints. Attack-generation scripts are not included in this repository; the notebook reproduces the reported plots from the saved logs.
+The RQ2 directory contains saved results for NES, Prokos et al., and white-box attacks under both evasion and targeted-collision goals and under both `L2` and `Linf` constraints. Attack-generation scripts are not included in this repository; the notebook reproduces the reported plots from the saved logs.
 
 ## Unified hash wrappers
 
-`hash_wrapper.py` provides `UnifiedHashWrapper` for PDQ, pHash, and CertPHash. CORE-PDQ is selected by using the PDQ method in `core` mode with the bundled redistribution matrix.
+`hash_wrapper.py` provides `UnifiedHashWrapper` for PDQ, and CertPHash. CORE-PDQ is selected by using the PDQ method in `core` mode with the optimized redistribution matrix.
 
 ### Example usage
 
@@ -112,7 +112,7 @@ binary_digest, coefficients = wrapper.get_hash(image)
 
 `rq1_certified_bound.py` computes certified bounds for PDQ and CORE-PDQ under the `l2` and `linf` norms. It uses thresholds 90 for PDQ and 88 for CORE-PDQ and loads the fixed redistribution matrix from `hashes/CORE-PDQ/PDQ_redistribution.npy`.
 
-The default evaluation directory is `toydataset/ImageNet_dataset/imagenet_val/`. Images are sorted and resized to `256x256` before the bounds are computed.
+The default evaluation directory is `toydataset/ImageNet_dataset/imagenet_val/`.
 
 ### Example usage
 
@@ -156,15 +156,13 @@ Collision CSV columns:
 source image,target image,pdq,pdq_linf,corepdq,corepdq_linf
 ```
 
-Only image basenames are written to the CSV files.
-
 ## RQ3: Transformation utility, efficiency, natural collisions, and digest migration
 
 ### Transformation utility
 
-`rq3_transformation_robustness.py` compares clean and transformed query digests against a reference hash database. It evaluates JPEG compression, brightness, contrast, Gaussian noise, Gaussian blur, rotation, and center cropping. The script processes at most the first 100 sorted query images.
+`rq3_transformation_robustness.py` evaluates JPEG compression, brightness, contrast, Gaussian noise, Gaussian blur, rotation, and center cropping.
 
-Example CORE-PDQ evaluation using only bundled data:
+Example CORE-PDQ evaluation:
 
 ```bash
 python rq3_transformation_robustness.py \
@@ -177,15 +175,13 @@ python rq3_transformation_robustness.py \
 Arguments:
 
 - `--hash_type`: Hash implementation to evaluate; use `pdq` or `corepdq` for the primary comparison.
-- `--reference_dir`: Directory used to construct the reference digest database.
-- `--query_dir`: Directory containing clean query images.
+- `--reference_dir`: Directory containing unrelated images.
+- `--query_dir`: Directory containing query images.
 - `--output_dir`: Output directory for `<hash_type>_positive_negative_eval.csv`.
-
-The output records the query path, transformation type and intensity, positive distance, closest negative distance, and closest negative-reference path.
 
 ### Runtime and memory efficiency
 
-`rq3_measure_hash_efficiency.py` measures per-image runtime, peak CPU memory, and GPU memory without including dataset loading in the timed region. It uses at most 100 deterministically sampled images and runs on CPU plus CUDA when CUDA is available.
+`rq3_measure_hash_efficiency.py` measures per-image runtime, peak CPU memory, and GPU memory.
 
 Example command:
 
@@ -200,15 +196,13 @@ python rq3_measure_hash_efficiency.py \
 Arguments:
 
 - `--hash_type`: Hash implementation to benchmark.
-- `--dataset_dir`: Image directory; nested directories are supported.
+- `--dataset_dir`: Image directory.
 - `--output_file`: Text file to which benchmark rows are appended.
 - `--devices`: Optional device list such as `cpu` or `cpu cuda`.
 
 ### Natural-collision analysis
 
-`rq3_natural_collision.py` estimates effective hash length from observed collisions. It supports direct-count mode and dataset mode, with exact-digest or threshold-based matching.
-
-Direct-count example:
+`rq3_natural_collision.py` estimates natural collisions at scale.
 
 ```bash
 python rq3_natural_collision.py \
@@ -218,21 +212,9 @@ python rq3_natural_collision.py \
     --output_file results/RQ3/natural_collisions/reproduced_corepdq.json
 ```
 
-Dataset example for exact PDQ collisions:
-
-```bash
-python rq3_natural_collision.py \
-    --data_dir toydataset/ImageNet_dataset/imagenet_val \
-    --hash_type pdq \
-    --collision_mode exact \
-    --output_file results/RQ3/natural_collisions/reproduced_pdq.json
-```
-
-For matching-mode evaluation, also provide `--matching_threshold`. Saved reports for the evaluated schemes and operating thresholds are available under `results/RQ3/natural_collisions/`.
-
 ### PDQ digest migration
 
-`rq3_pdq_digest_estimator.py` estimates CORE-PDQ digests from ordinary PDQ digests and compares those estimates with exact CORE-PDQ digests. It uses the bundled redistribution matrix by default.
+`rq3_pdq_digest_estimator.py` estimates CORE-PDQ digests from ordinary PDQ digests and compares those estimates with exact CORE-PDQ digests.
 
 Example usage:
 
@@ -250,20 +232,20 @@ Important arguments:
 
 - `--estimation_dataset`: Images used to estimate conditional coefficient statistics.
 - `--prediction_dataset`: Images used for digest estimation and aggregate evaluation.
-- `--matrix-path`: Redistribution matrix; defaults to the bundled CORE-PDQ matrix.
+- `--matrix-path`: Redistribution matrix; defaults to the optimized CORE-PDQ matrix under hash/CORE-PDQ/.
 - `--output-json`: Aggregate output report.
 - `--samples`: Monte Carlo coefficient samples per digest.
-- `--detection-thresholds`: One or more inclusive Hamming-distance thresholds.
+- `--detection-thresholds`: Hamming-distance thresholds.
 - `--num-image-pairs`: Number of different-image pairs sampled for FPR estimation.
 - `--max-estimation-images`: Optional cap on estimation images.
 - `--seed`: Sampling seed.
 - `--device`: Wrapper device.
 
-## RQ4: Redistribution-matrix training
+## RQ4: Redistribution-matrix optimization
 
-`train_R_grid_search.py` trains an orthonormal redistribution matrix by maximizing the lower-tail coefficient margins and selecting hyperparameters on a validation set. The bundled configuration is `hashes/CORE-PDQ/optimal_PDQ_config.json`.
+`train_R_grid_search.py` optimizes an orthonormal redistribution matrix by maximizing the lower-tail coefficient margins and selecting hyperparameters on a validation set. The configuration is in `hashes/CORE-PDQ/optimal_PDQ_config.json`.
 
-Before running the bundled config, set its repository-local data fields to:
+Before running, set config's repository-local data fields to:
 
 ```json
 {
@@ -283,4 +265,4 @@ python train_R_grid_search.py \
 
 The script searches its built-in learning-rate, rank-temperature, selection-temperature, and batch-size grids. It writes per-run matrices, the globally selected matrix, and `grid_search_summary.json` under `grid_search_results_v1/`.
 
-The bundled config uses CUDA. Set its `train.device` field to `cpu` when running without a CUDA-capable GPU.
+The config uses CUDA by default. Set its `train.device` field to `cpu` when running without a CUDA-capable GPU.
