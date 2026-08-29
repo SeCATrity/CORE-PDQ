@@ -20,7 +20,7 @@ The fixed CORE-PDQ redistribution matrix and its training configuration are unde
 
 ## Environment setup
 
-We recommend creating a virtual environment and installing the dependencies from the bundled `requirements.txt`:
+We recommend creating a virtual environment and installing the dependencies from `requirements.txt`:
 
 ```bash
 python -m venv .venv
