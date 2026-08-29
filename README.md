@@ -4,7 +4,7 @@ This repository contains the **CORE-PDQ** artifact, including the implementation
 
 Run all commands below from the repository root. Every file path in this README is repository-local.
 
-The bundled data are organized as follows:
+The toydataset is organized as follows:
 
 ```text
 toydataset/
