@@ -95,7 +95,7 @@ binary_digest, coefficients = wrapper.get_hash(image)
 ### Arguments
 
 - `img_size`: Input size as `(width, height)`.
-- `method`: Base hash implementation: `pdq`, `phash`, or a supported CertPHash variant.
+- `method`: Base hash implementation: `pdq`, or a supported CertPHash variant.
 - `mode`: `basic` for the base hash or `core` for orthonormal coefficient redistribution.
 - `key`: Optional key used when sampling a redistribution matrix instead of loading one.
 - `Q_path`: Local redistribution-matrix or CertPHash model path.
