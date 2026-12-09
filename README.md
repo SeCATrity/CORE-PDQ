@@ -156,6 +156,29 @@ Collision CSV columns:
 source image,target image,pdq,pdq_linf,corepdq,corepdq_linf
 ```
 
+
+## RQ2: Empirical Robustness
+
+To prevent misuse, we do not release the attack code. Instead, we share example attacked images for each evaluated scheme below.
+
+### $L_2$ evasion attacks
+
+![Examples of L2 evasion attacks](example_images/evasion_attacks_l2.png)
+
+Examples of $L_2$ evasion attacks across evaluated schemes. The NES and white-box attacks use the largest perturbation budget, $\epsilon=5$. Lower LPIPS values indicate greater perceptual similarity to the original.
+
+### $L_\infty$ evasion attacks
+
+![Examples of L-infinity evasion attacks](example_images/evasion_attacks_linf.png)
+
+Examples of $L_\infty$ evasion attacks across evaluated schemes. The NES and white-box attacks use the largest perturbation budget, $\epsilon=8/255$. Lower LPIPS values indicate greater perceptual similarity to the original.
+
+### $L_2$ targeted collision attacks
+
+![Examples of L2 targeted collision attacks](example_images/collision_attacks_l2.png)
+
+Examples of $L_2$ targeted collision attacks across evaluated schemes. The original image is the attack source, and the target hash digest differs substantially from that of the original image. The NES and white-box attacks use the largest perturbation budget, $\epsilon=5$. Lower LPIPS values indicate greater perceptual similarity to the original.
+
 ## RQ3: Transformation utility, efficiency, natural collisions, and digest migration
 
 ### Transformation utility
