@@ -235,7 +235,7 @@ python rq3_natural_collision.py \
     --output_file results/RQ3/natural_collisions/reproduced_corepdq.json
 ```
 
-### Certified bounds at varying FPRs
+#### Certified bounds at varying FPRs
 
 `rq3_varying_FPR_certified_bounds.py` computes certified bounds against evasion and targeted collision for PDQ and CORE-PDQ under `L2` and `Linf`. It loads the matched-FPR thresholds for every scheme from `migration_thresholds.json`. 
 
