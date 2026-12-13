@@ -235,6 +235,33 @@ python rq3_natural_collision.py \
     --output_file results/RQ3/natural_collisions/reproduced_corepdq.json
 ```
 
+### Certified bounds at varying FPRs
+
+`rq3_varying_FPR_certified_bounds.py` computes certified bounds against evasion and targeted collision for PDQ and CORE-PDQ under `L2` and `Linf`. It loads the matched-FPR thresholds for every scheme from `migration_thresholds.json`. 
+
+```bash
+python rq3_varying_FPR_certified_bounds.py \
+    --threshold_config migration_thresholds.json \
+    --image_dir toydataset/ImageNet_dataset/imagenet_val \
+    --corepdq_matrix hashes/CORE-PDQ/PDQ_redistribution.npy \
+    --max_images 100 \
+    --evasion_csv results/RQ3/certified_bounds/varying_fpr_evasion.csv \
+    --collision_csv results/RQ3/certified_bounds/varying_fpr_collision.csv \
+    --summary_json results/RQ3/certified_bounds/varying_fpr_summary.json
+```
+
+Important arguments:
+
+- `--threshold_config`: Threshold config containing `pdq`, `rdpdq`, and `corepdq`. The script uses the 0.01%, 0.05%, 0.1%, and 0.4% entries; EER is not used by this experiment.
+- `--image_dir`: Directory containing the evaluation images.
+- `--corepdq_matrix`: Fixed CORE-PDQ redistribution matrix.
+- `--max_images`: Maximum number of sorted evaluation images; `0` uses all images.
+- `--image_size WIDTH HEIGHT`: Resize used by the certified linear preprocessing model; the default is `256 256`.
+- `--evasion_csv`: Detailed per-image evasion bounds.
+- `--collision_csv`: Detailed bounds for every ordered pair of distinct evaluation images.
+- `--summary_json`: Compact aggregate report used by the certified-bound visualization.
+
+
 ### PDQ digest migration
 
 `rq3_pdq_digest_estimator.py` estimates CORE-PDQ digests from ordinary PDQ digests and compares those estimates with exact CORE-PDQ digests.
@@ -263,6 +290,37 @@ Important arguments:
 - `--max-estimation-images`: Optional cap on estimation images.
 - `--seed`: Sampling seed.
 - `--device`: Wrapper device.
+
+#### Migration utility evaluation
+
+`rq3_migration_utility.py` evaluates the percentage of detectable migrated digests using CORE-PDQ operating-point thresholds loaded from a config file.
+
+Example using the toydataset:
+
+```bash
+python rq3_migration_utility.py \
+    --train_dir toydataset/ImageNet_dataset/optimize_train \
+    --eval_dir toydataset/ImageNet_dataset/imagenet_val \
+    --matrix hashes/CORE-PDQ/PDQ_redistribution.npy \
+    --threshold_config migration_thresholds.json \
+    --threshold_mode both \
+    --output_json results/RQ3/digest_migration/migration_utility.json \
+    --device cpu
+```
+
+Important arguments:
+
+- `--threshold_mode`: `fpr`, `eer`, or `both` (default).
+- `--threshold_config`: JSON file containing CORE-PDQ thresholds for the four matched FPRs and EER.
+- `--samples`: Monte Carlo coefficient samples per migrated digest.
+- `--migration_seed`: Seed for digest-conditioned Monte Carlo sampling.
+
+
+#### Threshold handling
+
+Both migration scripts load inclusive CORE-PDQ Hamming thresholds from `migration_thresholds.json` by default. The config also records the corresponding PDQ and RDPDQ thresholds. The matched-FPR values are copied from `rebuttal/rebuttal_thresholds.json`; the fixed EER thresholds are 90 for PDQ and 88 for CORE-PDQ and RDPDQ. Use `--threshold_config` to select another compatible file.
+
+The standalone rebuttal threshold experiment is implemented by `rebuttal/rebuttal_threshold.py`, and its saved report is `rebuttal/rebuttal_thresholds.json`.
 
 ## RQ4: Redistribution-matrix optimization
 
