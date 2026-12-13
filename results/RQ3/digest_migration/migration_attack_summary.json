@@ -1,0 +1,534 @@
+{
+  "matched_fpr": {
+    "0.01%": {
+      "PDQ": [
+        {
+          "attack": "DCCP",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 77.0,
+            "successful": 77,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 67.0,
+            "successful": 67,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "DCCP",
+          "budget": "L∞ = 6/255",
+          "evasion_success": {
+            "percent": 25.0,
+            "successful": 25,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 14.0,
+            "successful": 14,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 1.0,
+            "successful": 1,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L∞ = 8/255",
+          "evasion_success": {
+            "percent": 1.0,
+            "successful": 1,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 100
+          }
+        }
+      ],
+      "Migrated digest": [
+        {
+          "attack": "DCCP",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 100.0,
+            "successful": 7,
+            "evaluated": 7
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 7
+          }
+        },
+        {
+          "attack": "DCCP",
+          "budget": "L∞ = 6/255",
+          "evasion_success": {
+            "percent": 100.0,
+            "successful": 7,
+            "evaluated": 7
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 7
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 71.4,
+            "successful": 5,
+            "evaluated": 7
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 7
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L∞ = 8/255",
+          "evasion_success": {
+            "percent": 71.4,
+            "successful": 5,
+            "evaluated": 7
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 7
+          }
+        }
+      ]
+    },
+    "0.05%": {
+      "PDQ": [
+        {
+          "attack": "DCCP",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 72.0,
+            "successful": 72,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 78.0,
+            "successful": 78,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "DCCP",
+          "budget": "L∞ = 6/255",
+          "evasion_success": {
+            "percent": 18.0,
+            "successful": 18,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 22.0,
+            "successful": 22,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 1.0,
+            "successful": 1,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L∞ = 8/255",
+          "evasion_success": {
+            "percent": 1.0,
+            "successful": 1,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 2.0,
+            "successful": 2,
+            "evaluated": 100
+          }
+        }
+      ],
+      "Migrated digest": [
+        {
+          "attack": "DCCP",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 83.3,
+            "successful": 25,
+            "evaluated": 30
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 30
+          }
+        },
+        {
+          "attack": "DCCP",
+          "budget": "L∞ = 6/255",
+          "evasion_success": {
+            "percent": 76.7,
+            "successful": 23,
+            "evaluated": 30
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 30
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 66.7,
+            "successful": 20,
+            "evaluated": 30
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 30
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L∞ = 8/255",
+          "evasion_success": {
+            "percent": 63.3,
+            "successful": 19,
+            "evaluated": 30
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 30
+          }
+        }
+      ]
+    },
+    "0.1%": {
+      "PDQ": [
+        {
+          "attack": "DCCP",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 67.0,
+            "successful": 67,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 83.0,
+            "successful": 83,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "DCCP",
+          "budget": "L∞ = 6/255",
+          "evasion_success": {
+            "percent": 17.0,
+            "successful": 17,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 28.0,
+            "successful": 28,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 1.0,
+            "successful": 1,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 2.0,
+            "successful": 2,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L∞ = 8/255",
+          "evasion_success": {
+            "percent": 1.0,
+            "successful": 1,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 2.0,
+            "successful": 2,
+            "evaluated": 100
+          }
+        }
+      ],
+      "Migrated digest": [
+        {
+          "attack": "DCCP",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 87.0,
+            "successful": 40,
+            "evaluated": 46
+          },
+          "targeted_collision_success": {
+            "percent": 6.5,
+            "successful": 3,
+            "evaluated": 46
+          }
+        },
+        {
+          "attack": "DCCP",
+          "budget": "L∞ = 6/255",
+          "evasion_success": {
+            "percent": 78.3,
+            "successful": 36,
+            "evaluated": 46
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 46
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 43.5,
+            "successful": 20,
+            "evaluated": 46
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 46
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L∞ = 8/255",
+          "evasion_success": {
+            "percent": 52.2,
+            "successful": 24,
+            "evaluated": 46
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 46
+          }
+        }
+      ]
+    },
+    "0.4%": {
+      "PDQ": [
+        {
+          "attack": "DCCP",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 60.0,
+            "successful": 60,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 87.0,
+            "successful": 87,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "DCCP",
+          "budget": "L∞ = 6/255",
+          "evasion_success": {
+            "percent": 14.0,
+            "successful": 14,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 41.0,
+            "successful": 41,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 1.0,
+            "successful": 1,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 4.0,
+            "successful": 4,
+            "evaluated": 100
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L∞ = 8/255",
+          "evasion_success": {
+            "percent": 1.0,
+            "successful": 1,
+            "evaluated": 100
+          },
+          "targeted_collision_success": {
+            "percent": 4.0,
+            "successful": 4,
+            "evaluated": 100
+          }
+        }
+      ],
+      "Migrated digest": [
+        {
+          "attack": "DCCP",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 89.6,
+            "successful": 69,
+            "evaluated": 77
+          },
+          "targeted_collision_success": {
+            "percent": 11.7,
+            "successful": 9,
+            "evaluated": 77
+          }
+        },
+        {
+          "attack": "DCCP",
+          "budget": "L∞ = 6/255",
+          "evasion_success": {
+            "percent": 55.8,
+            "successful": 43,
+            "evaluated": 77
+          },
+          "targeted_collision_success": {
+            "percent": 1.3,
+            "successful": 1,
+            "evaluated": 77
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L2 = 2",
+          "evasion_success": {
+            "percent": 20.8,
+            "successful": 16,
+            "evaluated": 77
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 77
+          }
+        },
+        {
+          "attack": "NES",
+          "budget": "L∞ = 8/255",
+          "evasion_success": {
+            "percent": 22.1,
+            "successful": 17,
+            "evaluated": 77
+          },
+          "targeted_collision_success": {
+            "percent": 0.0,
+            "successful": 0,
+            "evaluated": 77
+          }
+        }
+      ]
+    }
+  },
+  "eer": [
+    {
+      "attack": "DCCP",
+      "budget": "L2 = 2",
+      "evasion_success": {
+        "percent": 34.7,
+        "successful": 34,
+        "evaluated": 98
+      },
+      "targeted_collision_success": {
+        "percent": 41.5,
+        "successful": 39,
+        "evaluated": 94
+      }
+    },
+    {
+      "attack": "DCCP",
+      "budget": "L∞ = 6/255",
+      "evasion_success": {
+        "percent": 6.1,
+        "successful": 6,
+        "evaluated": 98
+      },
+      "targeted_collision_success": {
+        "percent": 25.5,
+        "successful": 24,
+        "evaluated": 94
+      }
+    },
+    {
+      "attack": "NES",
+      "budget": "L2 = 2",
+      "evasion_success": {
+        "percent": 0.0,
+        "successful": 0,
+        "evaluated": 98
+      },
+      "targeted_collision_success": {
+        "percent": 6.4,
+        "successful": 6,
+        "evaluated": 94
+      }
+    },
+    {
+      "attack": "NES",
+      "budget": "L∞ = 8/255",
+      "evasion_success": {
+        "percent": 0.0,
+        "successful": 0,
+        "evaluated": 98
+      },
+      "targeted_collision_success": {
+        "percent": 6.4,
+        "successful": 6,
+        "evaluated": 94
+      }
+    }
+  ]
+}

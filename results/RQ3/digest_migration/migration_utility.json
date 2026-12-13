@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "operating_point": "FPR 0.01%",
+      "detected": "7/100",
+      "migration_tpr": "7%"
+    },
+    {
+      "operating_point": "FPR 0.05%",
+      "detected": "30/100",
+      "migration_tpr": "30%"
+    },
+    {
+      "operating_point": "FPR 0.1%",
+      "detected": "46/100",
+      "migration_tpr": "46%"
+    },
+    {
+      "operating_point": "FPR 0.4%",
+      "detected": "77/100",
+      "migration_tpr": "77%"
+    },
+    {
+      "operating_point": "EER",
+      "detected": "98/100",
+      "migration_tpr": "98%"
+    }
+  ]
+}
