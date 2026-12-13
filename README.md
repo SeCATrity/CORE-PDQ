@@ -316,13 +316,7 @@ Important arguments:
 - `--migration_seed`: Seed for digest-conditioned Monte Carlo sampling.
 
 
-#### Threshold handling
-
-Both migration scripts load inclusive CORE-PDQ Hamming thresholds from `migration_thresholds.json` by default. The config also records the corresponding PDQ and RDPDQ thresholds. The matched-FPR values are copied from `rebuttal/rebuttal_thresholds.json`; the fixed EER thresholds are 90 for PDQ and 88 for CORE-PDQ and RDPDQ. Use `--threshold_config` to select another compatible file.
-
-The standalone rebuttal threshold experiment is implemented by `rebuttal/rebuttal_threshold.py`, and its saved report is `rebuttal/rebuttal_thresholds.json`.
-
-## RQ4: Redistribution-matrix optimization
+## Redistribution-matrix optimization
 
 `train_R_grid_search.py` optimizes an orthonormal redistribution matrix by maximizing the lower-tail coefficient margins and selecting hyperparameters on a validation set. The configuration is in `hashes/CORE-PDQ/optimal_PDQ_config.json`.
 
